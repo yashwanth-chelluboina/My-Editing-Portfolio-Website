@@ -132,8 +132,7 @@ export default function App() {
   // --- MOVEMENT-REACTIVE CURSOR EFFECT ---
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
-    if (prefersReducedMotion || !hasFinePointer) return;
+    if (prefersReducedMotion) return;
 
     const dotEl = cursorDotRef.current;
     const ringEl = cursorRingRef.current;
@@ -146,25 +145,18 @@ export default function App() {
     let ringY = -200;
     let auraX = -200;
     let auraY = -200;
-    let hasMovedOnce = false;
+    let hasMoved = false;
     let isInteractive = false;
     let isPressed = false;
     let rafId = 0;
 
-    const showCursor = () => {
-      dotEl.style.opacity = '1';
-      ringEl.style.opacity = '0.9';
-      auraEl.style.opacity = '0.65';
+    const setVisible = (visible: boolean) => {
+      dotEl.style.opacity = visible ? '1' : '0';
+      ringEl.style.opacity = visible ? '1' : '0';
+      auraEl.style.opacity = visible ? '0.85' : '0';
     };
 
-    const hideCursor = () => {
-      isPressed = false;
-      dotEl.style.opacity = '0';
-      ringEl.style.opacity = '0';
-      auraEl.style.opacity = '0';
-    };
-
-    const updateInteractiveState = (target: EventTarget | null) => {
+    const detectInteractive = (target: EventTarget | null) => {
       isInteractive =
         target instanceof Element &&
         Boolean(
@@ -174,80 +166,92 @@ export default function App() {
         );
     };
 
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
-      targetX = e.clientX;
-      targetY = e.clientY;
-      updateInteractiveState(e.target);
+    const handleMove = (clientX: number, clientY: number, target: EventTarget | null) => {
+      targetX = clientX;
+      targetY = clientY;
+      detectInteractive(target);
 
-      if (!hasMovedOnce) {
-        hasMovedOnce = true;
+      if (!hasMoved) {
+        hasMoved = true;
         ringX = targetX;
         ringY = targetY;
         auraX = targetX;
         auraY = targetY;
       }
-      showCursor();
+      setVisible(true);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      handleMove(e.clientX, e.clientY, e.target);
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      handleMove(e.clientX, e.clientY, e.target);
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
-      targetX = e.clientX;
-      targetY = e.clientY;
+      if (e.pointerType === 'touch') return;
       isPressed = true;
-      updateInteractiveState(e.target);
-      showCursor();
+      handleMove(e.clientX, e.clientY, e.target);
     };
 
     const onPointerUp = () => {
       isPressed = false;
     };
 
+    const onMouseLeave = () => {
+      isPressed = false;
+      setVisible(false);
+    };
+
     const renderCursor = () => {
-      if (hasMovedOnce) {
+      if (hasMoved) {
         const dx = targetX - ringX;
         const dy = targetY - ringY;
-        const speed = Math.min(1, Math.hypot(dx, dy) / 140);
+        const speed = Math.min(1, Math.hypot(dx, dy) / 120);
 
-        ringX += dx * 0.22;
-        ringY += dy * 0.22;
-        auraX += (targetX - auraX) * 0.11;
-        auraY += (targetY - auraY) * 0.11;
+        ringX += dx * 0.24;
+        ringY += dy * 0.24;
+        auraX += (targetX - auraX) * 0.13;
+        auraY += (targetY - auraY) * 0.13;
 
-        const dotScale = isPressed ? 0.75 : isInteractive ? 1.35 : 1;
-        const ringScale = isPressed ? 0.82 : isInteractive ? 1.55 : 1 + speed * 0.2;
-        const auraScale = isInteractive ? 1.35 : 0.95 + speed * 0.3;
+        const dotScale = isPressed ? 0.75 : isInteractive ? 1.4 : 1;
+        const ringScale = isPressed ? 0.8 : isInteractive ? 1.6 : 1 + speed * 0.25;
+        const auraScale = isInteractive ? 1.4 : 1 + speed * 0.35;
 
         dotEl.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${dotScale.toFixed(3)})`;
         ringEl.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${ringScale.toFixed(3)})`;
         auraEl.style.transform = `translate3d(${auraX.toFixed(1)}px, ${auraY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${auraScale.toFixed(3)})`;
 
         ringEl.style.borderColor = isInteractive
-          ? 'rgba(34, 211, 238, 0.9)'
-          : 'rgba(167, 139, 250, 0.72)';
+          ? 'rgba(34, 211, 238, 0.95)'
+          : 'rgba(196, 181, 253, 0.9)';
         ringEl.style.backgroundColor = isInteractive
-          ? 'rgba(139, 92, 246, 0.14)'
-          : 'rgba(139, 92, 246, 0.04)';
+          ? 'rgba(34, 211, 238, 0.16)'
+          : 'rgba(139, 92, 246, 0.12)';
       }
 
       rafId = window.requestAnimationFrame(renderCursor);
     };
 
-    document.addEventListener('pointermove', onPointerMove, { passive: true });
-    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('pointerup', onPointerUp, { passive: true });
-    document.addEventListener('pointerleave', hideCursor);
-    window.addEventListener('blur', hideCursor);
+    document.addEventListener('mouseleave', onMouseLeave);
+    window.addEventListener('blur', onMouseLeave);
 
     rafId = window.requestAnimationFrame(renderCursor);
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
-      document.removeEventListener('pointerleave', hideCursor);
-      window.removeEventListener('blur', hideCursor);
+      document.removeEventListener('mouseleave', onMouseLeave);
+      window.removeEventListener('blur', onMouseLeave);
     };
   }, []);
   // --- END CURSOR EFFECT ---
@@ -496,7 +500,7 @@ export default function App() {
       {/* Movement-Reactive Custom Cursor Layers */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-50"
+        className="pointer-events-none fixed inset-0 z-[9999]"
       >
         <div
           ref={cursorAuraRef}
@@ -504,19 +508,19 @@ export default function App() {
             opacity: 0,
             transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
             background:
-              'radial-gradient(circle, rgba(139, 92, 246, 0.28) 0%, rgba(34, 211, 238, 0.08) 45%, rgba(5, 5, 8, 0) 72%)',
+              'radial-gradient(circle, rgba(139, 92, 246, 0.42) 0%, rgba(34, 211, 238, 0.18) 45%, rgba(5, 5, 8, 0) 72%)',
           }}
-          className="absolute top-0 left-0 h-28 w-28 rounded-full blur-md will-change-transform"
+          className="absolute top-0 left-0 h-32 w-32 rounded-full blur-md will-change-transform"
         />
         <div
           ref={cursorRingRef}
           style={{
             opacity: 0,
             transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
-            borderColor: 'rgba(167, 139, 250, 0.72)',
-            backgroundColor: 'rgba(139, 92, 246, 0.04)',
+            borderColor: 'rgba(196, 181, 253, 0.9)',
+            backgroundColor: 'rgba(139, 92, 246, 0.12)',
           }}
-          className="absolute top-0 left-0 h-9 w-9 rounded-full border will-change-transform"
+          className="absolute top-0 left-0 h-9 w-9 rounded-full border-2 shadow-[0_0_18px_rgba(139,92,246,0.45)] will-change-transform"
         />
         <div
           ref={cursorDotRef}
@@ -524,7 +528,7 @@ export default function App() {
             opacity: 0,
             transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
           }}
-          className="absolute top-0 left-0 h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.9)] will-change-transform"
+          className="absolute top-0 left-0 h-2.5 w-2.5 rounded-full bg-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.95)] will-change-transform"
         />
       </div>
 
