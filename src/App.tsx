@@ -76,6 +76,11 @@ export default function App() {
   const hudStageTextRef = useRef<HTMLSpanElement | null>(null);
   const hudPercentTextRef = useRef<HTMLSpanElement | null>(null);
 
+  // Movement-reactive custom cursor DOM refs
+  const cursorDotRef = useRef<HTMLDivElement | null>(null);
+  const cursorRingRef = useRef<HTMLDivElement | null>(null);
+  const cursorAuraRef = useRef<HTMLDivElement | null>(null);
+
   const eduSectionRef = useRef<HTMLElement | null>(null);
   const eduProgressLineRef = useRef<HTMLDivElement | null>(null);
   const workSectionRef = useRef<HTMLElement | null>(null);
@@ -123,6 +128,134 @@ export default function App() {
     setPortraitIndex((prev) => (prev + 1) % portraitImages.length);
   };
   // --- END SLIDESHOW LOGIC ---
+
+  // --- MOVEMENT-REACTIVE CURSOR EFFECT ---
+  useEffect(() => {
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
+    if (prefersReducedMotion || !hasFinePointer) return;
+
+    const dotEl = cursorDotRef.current;
+    const ringEl = cursorRingRef.current;
+    const auraEl = cursorAuraRef.current;
+    if (!dotEl || !ringEl || !auraEl) return;
+
+    let targetX = -200;
+    let targetY = -200;
+    let ringX = -200;
+    let ringY = -200;
+    let auraX = -200;
+    let auraY = -200;
+    let visible = false;
+    let isInteractive = false;
+    let isPressed = false;
+    let rafId = 0;
+
+    const setCursorVisibility = (show: boolean) => {
+      visible = show;
+      const opacity = show ? '1' : '0';
+      dotEl.style.opacity = opacity;
+      ringEl.style.opacity = show ? '0.9' : '0';
+      auraEl.style.opacity = show ? '0.65' : '0';
+    };
+
+    const updateInteractiveState = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) {
+        isInteractive = false;
+        return;
+      }
+      isInteractive = Boolean(
+        target.closest(
+          'a, button, [role="button"], [role="tab"], input, textarea, select, label, .project-card'
+        )
+      );
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      targetX = e.clientX;
+      targetY = e.clientY;
+      updateInteractiveState(e.target);
+      if (!visible) {
+        ringX = targetX;
+        ringY = targetY;
+        auraX = targetX;
+        auraY = targetY;
+        setCursorVisibility(true);
+      }
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      targetX = e.clientX;
+      targetY = e.clientY;
+      isPressed = true;
+      updateInteractiveState(e.target);
+      setCursorVisibility(true);
+    };
+
+    const handlePointerUp = () => {
+      isPressed = false;
+    };
+
+    const handlePointerLeave = () => {
+      isPressed = false;
+      setCursorVisibility(false);
+    };
+
+    const renderCursor = () => {
+      const dx = targetX - ringX;
+      const dy = targetY - ringY;
+      const speed = Math.min(1, Math.hypot(dx, dy) / 140);
+
+      // Lagging ring + softer trailing glow aura along movement
+      ringX += dx * 0.18;
+      ringY += dy * 0.18;
+      auraX += (targetX - auraX) * 0.085;
+      auraY += (targetY - auraY) * 0.085;
+
+      const dotScale = isPressed ? 0.75 : isInteractive ? 1.35 : 1;
+      const ringScale = isPressed
+        ? 0.82
+        : isInteractive
+        ? 1.55
+        : 1 + speed * 0.22;
+      const auraScale = isInteractive ? 1.35 : 0.95 + speed * 0.35;
+
+      dotEl.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${dotScale.toFixed(3)})`;
+      ringEl.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${ringScale.toFixed(3)})`;
+      auraEl.style.transform = `translate3d(${auraX.toFixed(1)}px, ${auraY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${auraScale.toFixed(3)})`;
+
+      if (visible) {
+        ringEl.style.borderColor = isInteractive
+          ? 'rgba(34, 211, 238, 0.9)'
+          : 'rgba(167, 139, 250, 0.72)';
+        ringEl.style.backgroundColor = isInteractive
+          ? 'rgba(139, 92, 246, 0.14)'
+          : 'rgba(139, 92, 246, 0.04)';
+      }
+
+      rafId = window.requestAnimationFrame(renderCursor);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    window.addEventListener('pointerup', handlePointerUp, { passive: true });
+    document.addEventListener('pointerleave', handlePointerLeave);
+    window.addEventListener('blur', handlePointerLeave);
+
+    rafId = window.requestAnimationFrame(renderCursor);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('pointerleave', handlePointerLeave);
+      window.removeEventListener('blur', handlePointerLeave);
+    };
+  }, []);
+  // --- END CURSOR EFFECT ---
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -365,6 +498,41 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-[#f4f4f6] selection:bg-violet-600/40 selection:text-white">
+      {/* Movement-Reactive Custom Cursor Layers */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+      >
+        <div
+          ref={cursorAuraRef}
+          style={{
+            opacity: 0,
+            transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
+            background:
+              'radial-gradient(circle, rgba(139, 92, 246, 0.28) 0%, rgba(34, 211, 238, 0.08) 45%, rgba(5, 5, 8, 0) 72%)',
+          }}
+          className="h-28 w-28 rounded-full blur-md transition-opacity duration-200 will-change-transform"
+        />
+        <div
+          ref={cursorRingRef}
+          style={{
+            opacity: 0,
+            transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
+            borderColor: 'rgba(167, 139, 250, 0.72)',
+            backgroundColor: 'rgba(139, 92, 246, 0.04)',
+          }}
+          className="h-9 w-9 rounded-full border transition-[opacity,border-color,background-color] duration-150 will-change-transform"
+        />
+        <div
+          ref={cursorDotRef}
+          style={{
+            opacity: 0,
+            transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
+          }}
+          className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.9)] transition-opacity duration-150 will-change-transform"
+        />
+      </div>
+
       {/* Top Scroll Progress Line */}
       <div className="fixed top-0 left-0 right-0 z-50 h-0.5 bg-white/5 pointer-events-none">
         <div
