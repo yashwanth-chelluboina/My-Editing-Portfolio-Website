@@ -146,87 +146,82 @@ export default function App() {
     let ringY = -200;
     let auraX = -200;
     let auraY = -200;
-    let visible = false;
+    let hasMovedOnce = false;
     let isInteractive = false;
     let isPressed = false;
     let rafId = 0;
 
-    const setCursorVisibility = (show: boolean) => {
-      visible = show;
-      const opacity = show ? '1' : '0';
-      dotEl.style.opacity = opacity;
-      ringEl.style.opacity = show ? '0.9' : '0';
-      auraEl.style.opacity = show ? '0.65' : '0';
+    const showCursor = () => {
+      dotEl.style.opacity = '1';
+      ringEl.style.opacity = '0.9';
+      auraEl.style.opacity = '0.65';
+    };
+
+    const hideCursor = () => {
+      isPressed = false;
+      dotEl.style.opacity = '0';
+      ringEl.style.opacity = '0';
+      auraEl.style.opacity = '0';
     };
 
     const updateInteractiveState = (target: EventTarget | null) => {
-      if (!(target instanceof Element)) {
-        isInteractive = false;
-        return;
-      }
-      isInteractive = Boolean(
-        target.closest(
-          'a, button, [role="button"], [role="tab"], input, textarea, select, label, .project-card'
-        )
-      );
+      isInteractive =
+        target instanceof Element &&
+        Boolean(
+          target.closest(
+            'a, button, [role="button"], [role="tab"], input, textarea, select, label, .project-card'
+          )
+        );
     };
 
-    const handlePointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
       targetX = e.clientX;
       targetY = e.clientY;
       updateInteractiveState(e.target);
-      if (!visible) {
+
+      if (!hasMovedOnce) {
+        hasMovedOnce = true;
         ringX = targetX;
         ringY = targetY;
         auraX = targetX;
         auraY = targetY;
-        setCursorVisibility(true);
       }
+      showCursor();
     };
 
-    const handlePointerDown = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
       targetX = e.clientX;
       targetY = e.clientY;
       isPressed = true;
       updateInteractiveState(e.target);
-      setCursorVisibility(true);
+      showCursor();
     };
 
-    const handlePointerUp = () => {
+    const onPointerUp = () => {
       isPressed = false;
-    };
-
-    const handlePointerLeave = () => {
-      isPressed = false;
-      setCursorVisibility(false);
     };
 
     const renderCursor = () => {
-      const dx = targetX - ringX;
-      const dy = targetY - ringY;
-      const speed = Math.min(1, Math.hypot(dx, dy) / 140);
+      if (hasMovedOnce) {
+        const dx = targetX - ringX;
+        const dy = targetY - ringY;
+        const speed = Math.min(1, Math.hypot(dx, dy) / 140);
 
-      // Lagging ring + softer trailing glow aura along movement
-      ringX += dx * 0.18;
-      ringY += dy * 0.18;
-      auraX += (targetX - auraX) * 0.085;
-      auraY += (targetY - auraY) * 0.085;
+        ringX += dx * 0.22;
+        ringY += dy * 0.22;
+        auraX += (targetX - auraX) * 0.11;
+        auraY += (targetY - auraY) * 0.11;
 
-      const dotScale = isPressed ? 0.75 : isInteractive ? 1.35 : 1;
-      const ringScale = isPressed
-        ? 0.82
-        : isInteractive
-        ? 1.55
-        : 1 + speed * 0.22;
-      const auraScale = isInteractive ? 1.35 : 0.95 + speed * 0.35;
+        const dotScale = isPressed ? 0.75 : isInteractive ? 1.35 : 1;
+        const ringScale = isPressed ? 0.82 : isInteractive ? 1.55 : 1 + speed * 0.2;
+        const auraScale = isInteractive ? 1.35 : 0.95 + speed * 0.3;
 
-      dotEl.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${dotScale.toFixed(3)})`;
-      ringEl.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${ringScale.toFixed(3)})`;
-      auraEl.style.transform = `translate3d(${auraX.toFixed(1)}px, ${auraY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${auraScale.toFixed(3)})`;
+        dotEl.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${dotScale.toFixed(3)})`;
+        ringEl.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${ringScale.toFixed(3)})`;
+        auraEl.style.transform = `translate3d(${auraX.toFixed(1)}px, ${auraY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${auraScale.toFixed(3)})`;
 
-      if (visible) {
         ringEl.style.borderColor = isInteractive
           ? 'rgba(34, 211, 238, 0.9)'
           : 'rgba(167, 139, 250, 0.72)';
@@ -238,21 +233,21 @@ export default function App() {
       rafId = window.requestAnimationFrame(renderCursor);
     };
 
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    window.addEventListener('pointerdown', handlePointerDown, { passive: true });
-    window.addEventListener('pointerup', handlePointerUp, { passive: true });
-    document.addEventListener('pointerleave', handlePointerLeave);
-    window.addEventListener('blur', handlePointerLeave);
+    document.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
+    document.addEventListener('pointerleave', hideCursor);
+    window.addEventListener('blur', hideCursor);
 
     rafId = window.requestAnimationFrame(renderCursor);
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('pointerup', handlePointerUp);
-      document.removeEventListener('pointerleave', handlePointerLeave);
-      window.removeEventListener('blur', handlePointerLeave);
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointerleave', hideCursor);
+      window.removeEventListener('blur', hideCursor);
     };
   }, []);
   // --- END CURSOR EFFECT ---
@@ -501,7 +496,7 @@ export default function App() {
       {/* Movement-Reactive Custom Cursor Layers */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+        className="pointer-events-none fixed inset-0 z-50"
       >
         <div
           ref={cursorAuraRef}
@@ -511,7 +506,7 @@ export default function App() {
             background:
               'radial-gradient(circle, rgba(139, 92, 246, 0.28) 0%, rgba(34, 211, 238, 0.08) 45%, rgba(5, 5, 8, 0) 72%)',
           }}
-          className="h-28 w-28 rounded-full blur-md transition-opacity duration-200 will-change-transform"
+          className="absolute top-0 left-0 h-28 w-28 rounded-full blur-md will-change-transform"
         />
         <div
           ref={cursorRingRef}
@@ -521,7 +516,7 @@ export default function App() {
             borderColor: 'rgba(167, 139, 250, 0.72)',
             backgroundColor: 'rgba(139, 92, 246, 0.04)',
           }}
-          className="h-9 w-9 rounded-full border transition-[opacity,border-color,background-color] duration-150 will-change-transform"
+          className="absolute top-0 left-0 h-9 w-9 rounded-full border will-change-transform"
         />
         <div
           ref={cursorDotRef}
@@ -529,7 +524,7 @@ export default function App() {
             opacity: 0,
             transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
           }}
-          className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.9)] transition-opacity duration-150 will-change-transform"
+          className="absolute top-0 left-0 h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.9)] will-change-transform"
         />
       </div>
 
