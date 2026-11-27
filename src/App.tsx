@@ -55,7 +55,7 @@ const SOFTWARE_STACK = [
   { name: 'CapCut', logo: '/images/Editing Logos/capcut.png' },
 ];
 
-const PARTICLE_COUNT = 18;
+const PARTICLE_COUNT = 22;
 
 export default function App() {
   // High-frequency animation refs (mutated without causing React re-renders on scroll)
@@ -78,8 +78,7 @@ export default function App() {
   const hudStageTextRef = useRef<HTMLSpanElement | null>(null);
   const hudPercentTextRef = useRef<HTMLSpanElement | null>(null);
 
-  // Particle-following cursor DOM refs
-  const cursorPointerRef = useRef<HTMLDivElement | null>(null);
+  // Streaming particle trail DOM refs
   const particleRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const eduSectionRef = useRef<HTMLElement | null>(null);
@@ -130,69 +129,75 @@ export default function App() {
   };
   // --- END SLIDESHOW LOGIC ---
 
-  // --- PARTICLES FOLLOWING CURSOR EFFECT ---
+  // --- STREAMING PARTICLES FOLLOWING CURSOR ---
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
-    const pointerEl = cursorPointerRef.current;
     const particles = particleRefs.current.filter(Boolean) as HTMLDivElement[];
-    if (!pointerEl || particles.length === 0) return;
+    if (particles.length === 0) return;
 
     let mouseX = -200;
     let mouseY = -200;
+    let prevMouseX = -200;
+    let prevMouseY = -200;
+    let spawnCursor = 0;
     let hasMoved = false;
     let rafId = 0;
 
-    const states = particles.map((_, i) => {
-      const angle = (i / particles.length) * Math.PI * 2;
-      const orbitRadius = 10 + (i % 4) * 9;
-      return {
-        x: -200,
-        y: -200,
-        vx: 0,
-        vy: 0,
-        angle,
-        orbitRadius,
-        baseSize: i % 3 === 0 ? 7 : i % 2 === 0 ? 5 : 4,
-        stiffness: 0.045 + (i % 5) * 0.012,
-        damping: 0.8 + (i % 3) * 0.03,
-        phase: i * 0.65,
-      };
-    });
+    const trail = particles.map((_, i) => ({
+      x: -200,
+      y: -200,
+      vx: 0,
+      vy: 0,
+      life: 0, // 0 = inactive/faded, 1 = freshly spawned along cursor path
+      decay: 0.018 + (i % 5) * 0.004,
+      driftPhase: i * 0.9,
+    }));
 
-    const setParticlesVisible = (visible: boolean) => {
-      pointerEl.style.opacity = visible ? '1' : '0';
-      for (const el of particles) {
-        el.style.opacity = visible ? '1' : '0';
+    const hideAll = () => {
+      for (const p of trail) {
+        p.life = 0;
       }
+      for (const el of particles) {
+        el.style.opacity = '0';
+      }
+    };
+
+    const emitAt = (x: number, y: number, dirX: number, dirY: number, burst = false) => {
+      const p = trail[spawnCursor % trail.length];
+      spawnCursor += 1;
+
+      const spreadAngle = Math.random() * Math.PI * 2;
+      const spreadSpeed = burst ? 2.2 + Math.random() * 3.5 : 0.4 + Math.random() * 1.4;
+
+      p.x = x + (Math.random() - 0.5) * 8;
+      p.y = y + (Math.random() - 0.5) * 8;
+      p.vx = dirX * 0.14 + Math.cos(spreadAngle) * spreadSpeed;
+      p.vy = dirY * 0.14 + Math.sin(spreadAngle) * spreadSpeed;
+      p.life = 1;
     };
 
     const handleMove = (clientX: number, clientY: number) => {
+      const dx = hasMoved ? clientX - prevMouseX : 0;
+      const dy = hasMoved ? clientY - prevMouseY : 0;
+      prevMouseX = clientX;
+      prevMouseY = clientY;
       mouseX = clientX;
       mouseY = clientY;
+
       if (!hasMoved) {
         hasMoved = true;
-        for (const p of states) {
-          p.x = mouseX + Math.cos(p.angle) * p.orbitRadius;
-          p.y = mouseY + Math.sin(p.angle) * p.orbitRadius;
+        for (let i = 0; i < trail.length; i++) {
+          trail[i].x = clientX;
+          trail[i].y = clientY;
+          trail[i].life = Math.max(0.15, 1 - i / trail.length);
         }
       }
-      setParticlesVisible(true);
-    };
 
-    const triggerBurst = (clientX: number, clientY: number) => {
-      mouseX = clientX;
-      mouseY = clientY;
-      hasMoved = true;
-      for (let i = 0; i < states.length; i++) {
-        const p = states[i];
-        const burstAngle = (i / states.length) * Math.PI * 2;
-        const burstSpeed = 6 + (i % 4) * 2.5;
-        p.vx += Math.cos(burstAngle) * burstSpeed;
-        p.vy += Math.sin(burstAngle) * burstSpeed;
+      if (Math.hypot(dx, dy) > 2) {
+        emitAt(clientX, clientY, dx, dy, false);
       }
-      setParticlesVisible(true);
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -206,39 +211,46 @@ export default function App() {
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      triggerBurst(e.clientX, e.clientY);
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+      prevMouseX = e.clientX;
+      prevMouseY = e.clientY;
+      hasMoved = true;
+      for (let i = 0; i < 8; i++) {
+        emitAt(e.clientX, e.clientY, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, true);
+      }
     };
 
-    const onMouseLeave = () => {
-      setParticlesVisible(false);
-    };
-
-    let tick = 0;
+    let clock = 0;
     const stepParticles = () => {
-      tick += 0.035;
-      if (hasMoved) {
-        pointerEl.style.transform = `translate3d(${mouseX.toFixed(1)}px, ${mouseY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      clock += 0.04;
 
-        for (let i = 0; i < states.length; i++) {
-          const p = states[i];
+      if (hasMoved) {
+        // Gently follow pointer when hovering still so particles stay alive near cursor
+        if (Math.random() < 0.22) {
+          emitAt(mouseX, mouseY, 0, -4, false);
+        }
+
+        for (let i = 0; i < trail.length; i++) {
+          const p = trail[i];
           const el = particles[i];
           if (!el) continue;
 
-          const swirl = tick + p.phase;
-          const goalX = mouseX + Math.cos(swirl) * p.orbitRadius;
-          const goalY = mouseY + Math.sin(swirl * 1.15) * p.orbitRadius;
+          if (p.life > 0) {
+            p.vx = p.vx * 0.94 + Math.cos(clock + p.driftPhase) * 0.04;
+            p.vy = p.vy * 0.94 + Math.sin(clock * 1.2 + p.driftPhase) * 0.04 - 0.02;
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life = Math.max(0, p.life - p.decay);
 
-          p.vx = (p.vx + (goalX - p.x) * p.stiffness) * p.damping;
-          p.vy = (p.vy + (goalY - p.y) * p.stiffness) * p.damping;
-          p.x += p.vx;
-          p.y += p.vy;
+            const scale = (0.35 + p.life * 0.95).toFixed(3);
+            const opacity = (p.life * 0.92).toFixed(3);
 
-          const speed = Math.hypot(p.vx, p.vy);
-          const scale = Math.max(0.55, Math.min(1.65, 0.85 + speed * 0.08 + Math.sin(tick * 2 + p.phase) * 0.15));
-          const alpha = Math.max(0.28, Math.min(0.95, 0.45 + speed * 0.05));
-
-          el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
-          el.style.opacity = alpha.toFixed(2);
+            el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale})`;
+            el.style.opacity = opacity;
+          } else {
+            el.style.opacity = '0';
+          }
         }
       }
 
@@ -248,8 +260,8 @@ export default function App() {
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('mousemove', onMouseMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    document.addEventListener('mouseleave', onMouseLeave);
-    window.addEventListener('blur', onMouseLeave);
+    document.addEventListener('mouseleave', hideAll);
+    window.addEventListener('blur', hideAll);
 
     rafId = window.requestAnimationFrame(stepParticles);
 
@@ -258,11 +270,11 @@ export default function App() {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('mouseleave', onMouseLeave);
-      window.removeEventListener('blur', onMouseLeave);
+      document.removeEventListener('mouseleave', hideAll);
+      window.removeEventListener('blur', hideAll);
     };
   }, []);
-  // --- END PARTICLES EFFECT ---
+  // --- END STREAMING PARTICLES ---
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -505,14 +517,15 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-[#f4f4f6] selection:bg-violet-600/40 selection:text-white">
-      {/* Particles Following Cursor */}
+      {/* Streaming Particles Following Cursor */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-[9999]"
       >
         {Array.from({ length: PARTICLE_COUNT }).map((_, idx) => {
           const isCyan = idx % 2 === 0;
-          const sizeClass = idx % 3 === 0 ? 'h-2.5 w-2.5' : idx % 2 === 0 ? 'h-2 w-2' : 'h-1.5 w-1.5';
+          const sizeClass =
+            idx % 4 === 0 ? 'h-2 w-2' : idx % 2 === 0 ? 'h-1.5 w-1.5' : 'h-1 w-1';
           return (
             <div
               key={idx}
@@ -522,23 +535,17 @@ export default function App() {
               style={{
                 opacity: 0,
                 transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
-                backgroundColor: isCyan ? 'rgba(103, 232, 249, 0.92)' : 'rgba(192, 132, 252, 0.92)',
+                backgroundColor: isCyan
+                  ? 'rgba(103, 232, 249, 0.95)'
+                  : 'rgba(196, 181, 253, 0.95)',
                 boxShadow: isCyan
-                  ? '0 0 12px rgba(34, 211, 238, 0.85)'
-                  : '0 0 12px rgba(168, 85, 247, 0.85)',
+                  ? '0 0 10px rgba(34, 211, 238, 0.85)'
+                  : '0 0 10px rgba(168, 85, 247, 0.85)',
               }}
               className={`absolute top-0 left-0 ${sizeClass} rounded-full will-change-transform`}
             />
           );
         })}
-        <div
-          ref={cursorPointerRef}
-          style={{
-            opacity: 0,
-            transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
-          }}
-          className="absolute top-0 left-0 h-2.5 w-2.5 rounded-full bg-white shadow-[0_0_12px_rgba(34,211,238,0.95),0_0_22px_rgba(168,85,247,0.8)] will-change-transform"
-        />
       </div>
 
       {/* Top Scroll Progress Line */}
