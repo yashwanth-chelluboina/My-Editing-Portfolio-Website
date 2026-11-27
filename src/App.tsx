@@ -76,11 +76,12 @@ export default function App() {
   const hudStageTextRef = useRef<HTMLSpanElement | null>(null);
   const hudPercentTextRef = useRef<HTMLSpanElement | null>(null);
 
-  // Movement-reactive custom cursor & light effect DOM refs
-  const cursorDotRef = useRef<HTMLDivElement | null>(null);
-  const cursorRingRef = useRef<HTMLDivElement | null>(null);
-  const cursorCoreLightRef = useRef<HTMLDivElement | null>(null);
-  const cursorAuraRef = useRef<HTMLDivElement | null>(null);
+  // Kinetic Dual-Arc Reticle + Luminous Light Trail + Click Pulse DOM refs
+  const cursorCoreRef = useRef<HTMLDivElement | null>(null);
+  const cursorReticleRef = useRef<HTMLDivElement | null>(null);
+  const cursorBeamRef = useRef<HTMLDivElement | null>(null);
+  const cursorFloodRef = useRef<HTMLDivElement | null>(null);
+  const cursorPulseRef = useRef<HTMLDivElement | null>(null);
 
   const eduSectionRef = useRef<HTMLElement | null>(null);
   const eduProgressLineRef = useRef<HTMLDivElement | null>(null);
@@ -130,33 +131,47 @@ export default function App() {
   };
   // --- END SLIDESHOW LOGIC ---
 
-  // --- MOVEMENT-REACTIVE CURSOR & LIGHT EFFECT ---
+  // --- KINETIC DUAL-ARC RETICLE, LUMINOUS LIGHT & CLICK PULSE EFFECT ---
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
-    const dotEl = cursorDotRef.current;
-    const ringEl = cursorRingRef.current;
-    const coreLightEl = cursorCoreLightRef.current;
-    const auraEl = cursorAuraRef.current;
-    if (!dotEl || !ringEl || !coreLightEl || !auraEl) return;
+    const coreEl = cursorCoreRef.current;
+    const reticleEl = cursorReticleRef.current;
+    const beamEl = cursorBeamRef.current;
+    const floodEl = cursorFloodRef.current;
+    const pulseEl = cursorPulseRef.current;
+    if (!coreEl || !reticleEl || !beamEl || !floodEl || !pulseEl) return;
 
-    let targetX = -260;
-    let targetY = -260;
-    let ringX = -260;
-    let ringY = -260;
-    let auraX = -260;
-    let auraY = -260;
+    let targetX = -280;
+    let targetY = -280;
+    let prevX = -280;
+    let prevY = -280;
+    let reticleX = -280;
+    let reticleY = -280;
+    let beamX = -280;
+    let beamY = -280;
+    let pulseX = -280;
+    let pulseY = -280;
+    let pulseProgress = 0;
+    let pulseActive = false;
+    let travelAngle = 0;
+    let spinDeg = 0;
     let hasMoved = false;
     let isInteractive = false;
     let isPressed = false;
     let rafId = 0;
 
     const setVisible = (visible: boolean) => {
-      dotEl.style.opacity = visible ? '1' : '0';
-      ringEl.style.opacity = visible ? '1' : '0';
-      coreLightEl.style.opacity = visible ? isPressed ? '1' : '0.92' : '0';
-      auraEl.style.opacity = visible ? isPressed ? '1' : '0.95' : '0';
+      coreEl.style.opacity = visible ? '1' : '0';
+      reticleEl.style.opacity = visible ? '1' : '0';
+      beamEl.style.opacity = visible ? (isPressed ? '1' : '0.9') : '0';
+      floodEl.style.opacity = visible ? (isPressed ? '1' : '0.92') : '0';
+      if (!visible) {
+        pulseActive = false;
+        pulseProgress = 0;
+        pulseEl.style.opacity = '0';
+      }
     };
 
     const detectInteractive = (target: EventTarget | null) => {
@@ -170,18 +185,36 @@ export default function App() {
     };
 
     const handleMove = (clientX: number, clientY: number, target: EventTarget | null) => {
+      if (hasMoved) {
+        const moveDx = clientX - prevX;
+        const moveDy = clientY - prevY;
+        if (Math.hypot(moveDx, moveDy) > 0.5) {
+          travelAngle = (Math.atan2(moveDy, moveDx) * 180) / Math.PI;
+        }
+      }
+      prevX = clientX;
+      prevY = clientY;
       targetX = clientX;
       targetY = clientY;
       detectInteractive(target);
 
       if (!hasMoved) {
         hasMoved = true;
-        ringX = targetX;
-        ringY = targetY;
-        auraX = targetX;
-        auraY = targetY;
+        reticleX = targetX;
+        reticleY = targetY;
+        beamX = targetX;
+        beamY = targetY;
       }
       setVisible(true);
+    };
+
+    const triggerClickPulse = (clientX: number, clientY: number) => {
+      pulseX = clientX;
+      pulseY = clientY;
+      pulseProgress = 0.01;
+      pulseActive = true;
+      pulseEl.style.opacity = '1';
+      pulseEl.style.transform = `translate3d(${pulseX.toFixed(1)}px, ${pulseY.toFixed(1)}px, 0) translate(-50%, -50%) scale(0.35)`;
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -197,6 +230,7 @@ export default function App() {
       if (e.pointerType === 'touch') return;
       isPressed = true;
       handleMove(e.clientX, e.clientY, e.target);
+      triggerClickPulse(e.clientX, e.clientY);
     };
 
     const onPointerUp = () => {
@@ -211,38 +245,57 @@ export default function App() {
 
     const renderCursor = () => {
       if (hasMoved) {
-        const dx = targetX - ringX;
-        const dy = targetY - ringY;
-        const speed = Math.min(1, Math.hypot(dx, dy) / 110);
+        const dx = targetX - reticleX;
+        const dy = targetY - reticleY;
+        const dist = Math.hypot(dx, dy);
+        const speed = Math.min(1, dist / 95);
 
-        ringX += dx * 0.24;
-        ringY += dy * 0.24;
-        auraX += (targetX - auraX) * 0.13;
-        auraY += (targetY - auraY) * 0.13;
+        reticleX += dx * 0.23;
+        reticleY += dy * 0.23;
+        beamX += (targetX - beamX) * 0.12;
+        beamY += (targetY - beamY) * 0.12;
 
-        const dotScale = isPressed ? 0.78 : isInteractive ? 1.45 : 1 + speed * 0.15;
-        const ringScale = isPressed ? 0.84 : isInteractive ? 1.65 : 1 + speed * 0.28;
-        const coreLightScale = isPressed ? 1.55 : isInteractive ? 1.45 : 1 + speed * 0.45;
-        const auraScale = isPressed ? 1.5 : isInteractive ? 1.45 : 1 + speed * 0.42;
+        spinDeg = (spinDeg + (isInteractive ? 3.2 : 1.1 + speed * 4.5)) % 360;
 
-        dotEl.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${dotScale.toFixed(3)})`;
-        ringEl.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${ringScale.toFixed(3)})`;
-        coreLightEl.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${coreLightScale.toFixed(3)})`;
-        auraEl.style.transform = `translate3d(${auraX.toFixed(1)}px, ${auraY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${auraScale.toFixed(3)})`;
+        const coreScale = isPressed ? 0.72 : isInteractive ? 1.35 : 1 + speed * 0.2;
+        const reticleScale = isPressed ? 0.78 : isInteractive ? 1.48 : 1 + speed * 0.24;
+        const beamLength = isPressed ? 1.65 : 0.85 + speed * 1.15;
+        const floodScale = isPressed ? 1.55 : isInteractive ? 1.42 : 1 + speed * 0.45;
 
-        ringEl.style.borderColor = isInteractive
+        coreEl.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${(spinDeg * -1.4).toFixed(1)}deg) scale(${coreScale.toFixed(3)})`;
+        reticleEl.style.transform = `translate3d(${reticleX.toFixed(1)}px, ${reticleY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${spinDeg.toFixed(1)}deg) scale(${reticleScale.toFixed(3)})`;
+        beamEl.style.transform = `translate3d(${beamX.toFixed(1)}px, ${beamY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${travelAngle.toFixed(1)}deg) scaleX(${beamLength.toFixed(3)}) scaleY(${(isPressed ? 1.45 : 1 + speed * 0.35).toFixed(3)})`;
+        floodEl.style.transform = `translate3d(${reticleX.toFixed(1)}px, ${reticleY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${floodScale.toFixed(3)})`;
+
+        reticleEl.style.borderTopColor = isInteractive
           ? 'rgba(34, 211, 238, 0.98)'
-          : 'rgba(216, 180, 254, 0.95)';
-        ringEl.style.backgroundColor = isInteractive
-          ? 'rgba(34, 211, 238, 0.22)'
-          : 'rgba(139, 92, 246, 0.16)';
+          : 'rgba(192, 132, 252, 0.95)';
+        reticleEl.style.borderBottomColor = isInteractive
+          ? 'rgba(192, 132, 252, 0.95)'
+          : 'rgba(34, 211, 238, 0.92)';
 
-        coreLightEl.style.opacity = isPressed
+        beamEl.style.opacity = isPressed
+          ? '1'
+          : String(Math.min(1, 0.45 + speed * 0.55));
+        floodEl.style.opacity = isPressed
           ? '1'
           : String(Math.min(1, 0.82 + speed * 0.18));
-        auraEl.style.opacity = isPressed
-          ? '1'
-          : String(Math.min(1, 0.85 + speed * 0.15));
+      }
+
+      if (pulseActive) {
+        pulseProgress = Math.min(1, pulseProgress + 0.042);
+        const eased = 1 - Math.pow(1 - pulseProgress, 3);
+        const pulseScale = 0.35 + eased * 2.55;
+        const pulseOpacity = Math.max(0, (1 - pulseProgress) * 0.95);
+
+        pulseEl.style.transform = `translate3d(${pulseX.toFixed(1)}px, ${pulseY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${pulseScale.toFixed(3)})`;
+        pulseEl.style.opacity = pulseOpacity.toFixed(3);
+
+        if (pulseProgress >= 1) {
+          pulseActive = false;
+          pulseProgress = 0;
+          pulseEl.style.opacity = '0';
+        }
       }
 
       rafId = window.requestAnimationFrame(renderCursor);
@@ -267,7 +320,7 @@ export default function App() {
       window.removeEventListener('blur', onMouseLeave);
     };
   }, []);
-  // --- END CURSOR & LIGHT EFFECT ---
+  // --- END KINETIC DUAL-ARC RETICLE, LUMINOUS LIGHT & CLICK PULSE EFFECT ---
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -510,50 +563,61 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-[#f4f4f6] selection:bg-violet-600/40 selection:text-white">
-      {/* Movement-Reactive Custom Cursor & Light Layers */}
+      {/* Kinetic Dual-Arc Reticle, Luminous Light Trail & Click Pulse Ring */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-[9999]"
       >
         <div
-          ref={cursorAuraRef}
+          ref={cursorPulseRef}
           style={{
             opacity: 0,
-            transform: 'translate3d(-260px, -260px, 0) translate(-50%, -50%)',
-            background:
-              'radial-gradient(circle, rgba(168, 85, 247, 0.52) 0%, rgba(34, 211, 238, 0.26) 38%, rgba(109, 40, 217, 0.12) 62%, rgba(5, 5, 8, 0) 78%)',
-          }}
-          className="absolute top-0 left-0 h-56 w-56 rounded-full blur-xl mix-blend-screen will-change-transform"
-        />
-        <div
-          ref={cursorCoreLightRef}
-          style={{
-            opacity: 0,
-            transform: 'translate3d(-260px, -260px, 0) translate(-50%, -50%)',
-            background:
-              'radial-gradient(circle, rgba(224, 242, 254, 0.85) 0%, rgba(34, 211, 238, 0.55) 28%, rgba(168, 85, 247, 0.28) 58%, rgba(5, 5, 8, 0) 80%)',
+            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%) scale(0.35)',
             boxShadow:
-              '0 0 42px rgba(168, 85, 247, 0.65), 0 0 75px rgba(34, 211, 238, 0.45)',
+              '0 0 28px rgba(34, 211, 238, 0.8), inset 0 0 18px rgba(192, 132, 252, 0.75)',
           }}
-          className="absolute top-0 left-0 h-20 w-20 rounded-full blur-md mix-blend-screen will-change-transform"
+          className="absolute top-0 left-0 h-14 w-14 rounded-full border-2 border-cyan-300/95 bg-violet-500/10 will-change-transform"
         />
         <div
-          ref={cursorRingRef}
+          ref={cursorFloodRef}
           style={{
             opacity: 0,
-            transform: 'translate3d(-260px, -260px, 0) translate(-50%, -50%)',
-            borderColor: 'rgba(216, 180, 254, 0.95)',
-            backgroundColor: 'rgba(139, 92, 246, 0.16)',
+            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%)',
+            background:
+              'radial-gradient(circle, rgba(168, 85, 247, 0.52) 0%, rgba(34, 211, 238, 0.25) 40%, rgba(109, 40, 217, 0.1) 66%, rgba(5, 5, 8, 0) 80%)',
           }}
-          className="absolute top-0 left-0 h-10 w-10 rounded-full border-2 shadow-[0_0_24px_rgba(168,85,247,0.75),0_0_40px_rgba(34,211,238,0.45)] will-change-transform"
+          className="absolute top-0 left-0 h-52 w-52 rounded-full blur-xl mix-blend-screen will-change-transform"
         />
         <div
-          ref={cursorDotRef}
+          ref={cursorBeamRef}
           style={{
             opacity: 0,
-            transform: 'translate3d(-260px, -260px, 0) translate(-50%, -50%)',
+            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%)',
+            background:
+              'linear-gradient(90deg, rgba(168, 85, 247, 0) 0%, rgba(192, 132, 252, 0.45) 45%, rgba(34, 211, 238, 0.9) 85%, rgba(224, 242, 254, 1) 100%)',
+            boxShadow: '0 0 28px rgba(34, 211, 238, 0.65)',
           }}
-          className="absolute top-0 left-0 h-3 w-3 rounded-full bg-cyan-200 shadow-[0_0_16px_rgba(224,242,254,1),0_0_28px_rgba(34,211,238,0.95)] will-change-transform"
+          className="absolute top-0 left-0 h-2.5 w-36 rounded-full blur-[3px] mix-blend-screen will-change-transform"
+        />
+        <div
+          ref={cursorReticleRef}
+          style={{
+            opacity: 0,
+            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%)',
+            borderTopColor: 'rgba(192, 132, 252, 0.95)',
+            borderBottomColor: 'rgba(34, 211, 238, 0.92)',
+            borderLeftColor: 'rgba(192, 132, 252, 0.2)',
+            borderRightColor: 'rgba(34, 211, 238, 0.2)',
+          }}
+          className="absolute top-0 left-0 h-11 w-11 rounded-full border-2 shadow-[0_0_24px_rgba(168,85,247,0.75)] will-change-transform"
+        />
+        <div
+          ref={cursorCoreRef}
+          style={{
+            opacity: 0,
+            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%)',
+          }}
+          className="absolute top-0 left-0 h-3.5 w-3.5 rotate-45 rounded-[3px] border border-white/80 bg-cyan-300 shadow-[0_0_16px_rgba(34,211,238,1),0_0_32px_rgba(168,85,247,0.9)] will-change-transform"
         />
       </div>
 
@@ -764,12 +828,6 @@ export default function App() {
               visibility: 'hidden',
               pointerEvents: 'none',
             }}
-            /*
-              COMPACTED & SCROLL-FREE LAYOUT:
-              - overflow-y-auto is left in place ONLY as a fallback for ultra-tiny screens so it doesn't break,
-                BUT the invisible scrollbar utility ensures no ugly bars show up.
-              - Paddings and spacing are aggressively shrunk so it fits perfectly on standard 13" laptops without triggering scroll.
-            */
             className="relative z-20 w-full h-full flex flex-col overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pt-[72px] lg:pt-[80px] pb-4 px-4 sm:px-6 lg:px-12"
           >
             <div className="w-full max-w-7xl mx-auto my-auto shrink-0 pb-2">
@@ -898,7 +956,6 @@ export default function App() {
                   ref={heroPortraitRef}
                   className="lg:col-span-5 flex flex-col justify-center w-full"
                 >
-                  {/* REDUCED MAX-HEIGHT ON PORTRAIT SO IT DOESN'T BLOW OUT THE SCREEN BOUNDS ON LAPTOPS */}
                   <div
                     className="group relative w-full aspect-[4/5] max-w-[200px] sm:max-w-[260px] lg:max-w-[320px] xl:max-w-[380px] mx-auto rounded-2xl overflow-hidden bg-[#0b0b14] border border-white/12 shadow-2xl flex flex-col justify-between p-3 sm:p-4"
                     onMouseEnter={() => setIsPaused(true)}
@@ -982,7 +1039,6 @@ export default function App() {
       </div>
 
       <main className="relative z-20 bg-[#050508]">
-        {/* Added scroll-mt-16 to ensure standard anchor links don't get covered by the sticky header */}
         <section
           id="education"
           ref={eduSectionRef}
@@ -1018,7 +1074,6 @@ export default function App() {
                 />
               </div>
 
-              {/* Dynamically render multiple education blocks */}
               <div className="space-y-8">
                 {EDUCATION_DATA.map((edu) => (
                   <div key={edu.id} className="gsap-reveal relative bg-[#0b0b14] border border-white/12 rounded-2xl p-6 sm:p-10 shadow-xl">
@@ -1134,7 +1189,6 @@ export default function App() {
                     className="project-card group bg-[#0b0b14] border border-white/10 hover:border-violet-500/50 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 cursor-pointer"
                   >
                     <div>
-                      {/* APPLIED MODIFICATION HERE: object-contain with heavy magnifying zoom effect */}
                       <div className="relative w-full overflow-hidden bg-[#06060b] flex items-center justify-center">
                         <img
                           src={resolvedThumb}
