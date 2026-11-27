@@ -55,7 +55,7 @@ const SOFTWARE_STACK = [
   { name: 'CapCut', logo: '/images/Editing Logos/capcut.png' },
 ];
 
-const PARTICLE_COUNT = 22;
+const TRAIL_POINTS = 28;
 
 export default function App() {
   // High-frequency animation refs (mutated without causing React re-renders on scroll)
@@ -78,8 +78,11 @@ export default function App() {
   const hudStageTextRef = useRef<HTMLSpanElement | null>(null);
   const hudPercentTextRef = useRef<HTMLSpanElement | null>(null);
 
-  // Streaming particle trail DOM refs
-  const particleRefs = useRef<(HTMLDivElement | null)[]>([]);
+  // Path-following line cursor SVG refs
+  const trailSvgRef = useRef<SVGSVGElement | null>(null);
+  const trailGlowPathRef = useRef<SVGPathElement | null>(null);
+  const trailCorePathRef = useRef<SVGPathElement | null>(null);
+  const trailTipCircleRef = useRef<SVGCircleElement | null>(null);
 
   const eduSectionRef = useRef<HTMLElement | null>(null);
   const eduProgressLineRef = useRef<HTMLDivElement | null>(null);
@@ -129,75 +132,56 @@ export default function App() {
   };
   // --- END SLIDESHOW LOGIC ---
 
-  // --- STREAMING PARTICLES FOLLOWING CURSOR ---
+  // --- PATH-FOLLOWING LINE CURSOR EFFECT ---
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
-    const particles = particleRefs.current.filter(Boolean) as HTMLDivElement[];
-    if (particles.length === 0) return;
+    const svgEl = trailSvgRef.current;
+    const glowPathEl = trailGlowPathRef.current;
+    const corePathEl = trailCorePathRef.current;
+    const tipCircleEl = trailTipCircleRef.current;
+    if (!svgEl || !glowPathEl || !corePathEl || !tipCircleEl) return;
 
     let mouseX = -200;
     let mouseY = -200;
-    let prevMouseX = -200;
-    let prevMouseY = -200;
-    let spawnCursor = 0;
     let hasMoved = false;
+    let isPressed = false;
     let rafId = 0;
 
-    const trail = particles.map((_, i) => ({
+    const nodes = Array.from({ length: TRAIL_POINTS }, () => ({
       x: -200,
       y: -200,
-      vx: 0,
-      vy: 0,
-      life: 0, // 0 = inactive/faded, 1 = freshly spawned along cursor path
-      decay: 0.018 + (i % 5) * 0.004,
-      driftPhase: i * 0.9,
     }));
 
-    const hideAll = () => {
-      for (const p of trail) {
-        p.life = 0;
+    const buildSmoothPath = (pts: { x: number; y: number }[]) => {
+      if (pts.length < 2) return '';
+      let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const midX = ((pts[i].x + pts[i + 1].x) * 0.5).toFixed(1);
+        const midY = ((pts[i].y + pts[i + 1].y) * 0.5).toFixed(1);
+        d += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)} ${midX} ${midY}`;
       }
-      for (const el of particles) {
-        el.style.opacity = '0';
-      }
+      const last = pts[pts.length - 1];
+      d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+      return d;
     };
 
-    const emitAt = (x: number, y: number, dirX: number, dirY: number, burst = false) => {
-      const p = trail[spawnCursor % trail.length];
-      spawnCursor += 1;
-
-      const spreadAngle = Math.random() * Math.PI * 2;
-      const spreadSpeed = burst ? 2.2 + Math.random() * 3.5 : 0.4 + Math.random() * 1.4;
-
-      p.x = x + (Math.random() - 0.5) * 8;
-      p.y = y + (Math.random() - 0.5) * 8;
-      p.vx = dirX * 0.14 + Math.cos(spreadAngle) * spreadSpeed;
-      p.vy = dirY * 0.14 + Math.sin(spreadAngle) * spreadSpeed;
-      p.life = 1;
+    const setLineVisible = (visible: boolean) => {
+      svgEl.style.opacity = visible ? '1' : '0';
     };
 
     const handleMove = (clientX: number, clientY: number) => {
-      const dx = hasMoved ? clientX - prevMouseX : 0;
-      const dy = hasMoved ? clientY - prevMouseY : 0;
-      prevMouseX = clientX;
-      prevMouseY = clientY;
       mouseX = clientX;
       mouseY = clientY;
-
       if (!hasMoved) {
         hasMoved = true;
-        for (let i = 0; i < trail.length; i++) {
-          trail[i].x = clientX;
-          trail[i].y = clientY;
-          trail[i].life = Math.max(0.15, 1 - i / trail.length);
+        for (let i = 0; i < nodes.length; i++) {
+          nodes[i].x = clientX;
+          nodes[i].y = clientY;
         }
       }
-
-      if (Math.hypot(dx, dy) > 2) {
-        emitAt(clientX, clientY, dx, dy, false);
-      }
+      setLineVisible(true);
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -211,70 +195,67 @@ export default function App() {
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      mouseX = e.clientX;
-      mouseY = e.clientY;
-      prevMouseX = e.clientX;
-      prevMouseY = e.clientY;
-      hasMoved = true;
-      for (let i = 0; i < 8; i++) {
-        emitAt(e.clientX, e.clientY, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, true);
-      }
+      isPressed = true;
+      handleMove(e.clientX, e.clientY);
     };
 
-    let clock = 0;
-    const stepParticles = () => {
-      clock += 0.04;
+    const onPointerUp = () => {
+      isPressed = false;
+    };
 
+    const onMouseLeave = () => {
+      isPressed = false;
+      setLineVisible(false);
+    };
+
+    const renderPathLine = () => {
       if (hasMoved) {
-        // Gently follow pointer when hovering still so particles stay alive near cursor
-        if (Math.random() < 0.22) {
-          emitAt(mouseX, mouseY, 0, -4, false);
+        nodes[0].x = mouseX;
+        nodes[0].y = mouseY;
+
+        for (let i = 1; i < nodes.length; i++) {
+          const prev = nodes[i - 1];
+          const curr = nodes[i];
+          const followFactor = 0.42;
+          curr.x += (prev.x - curr.x) * followFactor;
+          curr.y += (prev.y - curr.y) * followFactor;
         }
 
-        for (let i = 0; i < trail.length; i++) {
-          const p = trail[i];
-          const el = particles[i];
-          if (!el) continue;
+        const pathData = buildSmoothPath(nodes);
+        glowPathEl.setAttribute('d', pathData);
+        corePathEl.setAttribute('d', pathData);
 
-          if (p.life > 0) {
-            p.vx = p.vx * 0.94 + Math.cos(clock + p.driftPhase) * 0.04;
-            p.vy = p.vy * 0.94 + Math.sin(clock * 1.2 + p.driftPhase) * 0.04 - 0.02;
-            p.x += p.vx;
-            p.y += p.vy;
-            p.life = Math.max(0, p.life - p.decay);
+        glowPathEl.setAttribute('stroke-width', isPressed ? '16' : '11');
+        corePathEl.setAttribute('stroke-width', isPressed ? '4' : '2.75');
 
-            const scale = (0.35 + p.life * 0.95).toFixed(3);
-            const opacity = (p.life * 0.92).toFixed(3);
-
-            el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale})`;
-            el.style.opacity = opacity;
-          } else {
-            el.style.opacity = '0';
-          }
-        }
+        tipCircleEl.setAttribute('cx', mouseX.toFixed(1));
+        tipCircleEl.setAttribute('cy', mouseY.toFixed(1));
+        tipCircleEl.setAttribute('r', isPressed ? '6.5' : '4');
       }
 
-      rafId = window.requestAnimationFrame(stepParticles);
+      rafId = window.requestAnimationFrame(renderPathLine);
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('mousemove', onMouseMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    document.addEventListener('mouseleave', hideAll);
-    window.addEventListener('blur', hideAll);
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
+    document.addEventListener('mouseleave', onMouseLeave);
+    window.addEventListener('blur', onMouseLeave);
 
-    rafId = window.requestAnimationFrame(stepParticles);
+    rafId = window.requestAnimationFrame(renderPathLine);
 
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('mouseleave', hideAll);
-      window.removeEventListener('blur', hideAll);
+      window.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('mouseleave', onMouseLeave);
+      window.removeEventListener('blur', onMouseLeave);
     };
   }, []);
-  // --- END STREAMING PARTICLES ---
+  // --- END PATH-FOLLOWING LINE CURSOR EFFECT ---
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -517,36 +498,48 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-[#f4f4f6] selection:bg-violet-600/40 selection:text-white">
-      {/* Streaming Particles Following Cursor */}
-      <div
+      {/* Path-Following Line Cursor Overlay */}
+      <svg
+        ref={trailSvgRef}
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[9999]"
+        style={{ opacity: 0 }}
+        className="pointer-events-none fixed inset-0 z-[9999] h-full w-full overflow-visible transition-opacity duration-150"
       >
-        {Array.from({ length: PARTICLE_COUNT }).map((_, idx) => {
-          const isCyan = idx % 2 === 0;
-          const sizeClass =
-            idx % 4 === 0 ? 'h-2 w-2' : idx % 2 === 0 ? 'h-1.5 w-1.5' : 'h-1 w-1';
-          return (
-            <div
-              key={idx}
-              ref={(el) => {
-                particleRefs.current[idx] = el;
-              }}
-              style={{
-                opacity: 0,
-                transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
-                backgroundColor: isCyan
-                  ? 'rgba(103, 232, 249, 0.95)'
-                  : 'rgba(196, 181, 253, 0.95)',
-                boxShadow: isCyan
-                  ? '0 0 10px rgba(34, 211, 238, 0.85)'
-                  : '0 0 10px rgba(168, 85, 247, 0.85)',
-              }}
-              className={`absolute top-0 left-0 ${sizeClass} rounded-full will-change-transform`}
-            />
-          );
-        })}
-      </div>
+        <defs>
+          <linearGradient id="cursorPathGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="rgba(168, 85, 247, 0.15)" />
+            <stop offset="55%" stopColor="rgba(192, 132, 252, 0.78)" />
+            <stop offset="100%" stopColor="rgba(34, 211, 238, 1)" />
+          </linearGradient>
+        </defs>
+        <path
+          ref={trailGlowPathRef}
+          d=""
+          fill="none"
+          stroke="url(#cursorPathGradient)"
+          strokeWidth="11"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.45"
+        />
+        <path
+          ref={trailCorePathRef}
+          d=""
+          fill="none"
+          stroke="url(#cursorPathGradient)"
+          strokeWidth="2.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.95"
+        />
+        <circle
+          ref={trailTipCircleRef}
+          cx="-200"
+          cy="-200"
+          r="4"
+          fill="#67e8f9"
+        />
+      </svg>
 
       {/* Top Scroll Progress Line */}
       <div className="fixed top-0 left-0 right-0 z-50 h-0.5 bg-white/5 pointer-events-none">
