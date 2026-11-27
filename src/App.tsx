@@ -7,15 +7,20 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Download,
+  ExternalLink,
   FolderGit2,
+  FolderOpen,
   GraduationCap,
   Image as ImageIcon,
   Instagram,
   Layers,
   Mail,
+  Maximize2,
   Phone,
   Play,
   UserCheck,
+  X,
 } from 'lucide-react';
 import { MacBookScene, IntroAnimationRefs } from './components/MacBookScene';
 import { PlayableVideo } from './components/PlayableVideo';
@@ -32,6 +37,13 @@ import {
 import { getProceduralSceneDataUrl } from './utils/proceduralMedia';
 
 gsap.registerPlugin(ScrollTrigger);
+
+// Points to your 1414 x 2000 resume image in public/images/
+const RESUME_IMAGE_SRC = '/images/Editing Resume.png';
+
+// Google Drive folder link for More Works
+const MORE_WORKS_DRIVE_URL =
+  'https://drive.google.com/drive/folders/1ZBKZ4lk0DzPhyNamdqOnkJNWXoenZgiJ?usp=sharing';
 
 // Define your software stack with logo paths here
 const SOFTWARE_STACK = [
@@ -67,6 +79,8 @@ export default function App() {
   const eduSectionRef = useRef<HTMLElement | null>(null);
   const eduProgressLineRef = useRef<HTMLDivElement | null>(null);
   const workSectionRef = useRef<HTMLElement | null>(null);
+  const moreWorksSectionRef = useRef<HTMLElement | null>(null);
+  const resumeSectionRef = useRef<HTMLElement | null>(null);
   const showreelSectionRef = useRef<HTMLElement | null>(null);
   const contactSectionRef = useRef<HTMLElement | null>(null);
 
@@ -76,6 +90,7 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<'All' | ProjectCategory>('All');
   const [activeProjectModal, setActiveProjectModal] = useState<PortfolioProject | null>(null);
   const [hudCollapsed, setHudCollapsed] = useState(false);
+  const [resumeZoomOpen, setResumeZoomOpen] = useState(false);
 
   // --- SLIDESHOW STATE & LOGIC ---
   const [portraitIndex, setPortraitIndex] = useState(0);
@@ -85,10 +100,10 @@ export default function App() {
   const portraitImages = [
     SITE_ASSETS.portraitUrl,
     // Add additional image URLs below for the slideshow
-    '/images/portrait-1.JPG', 
+    '/images/portrait-1.JPG',
     '/images/portrait-2.jpg',
     '/images/portrait-3.jpg',
-  ].filter(url => url && url.trim().length > 0);
+  ].filter((url) => url && url.trim().length > 0);
 
   useEffect(() => {
     if (portraitImages.length <= 1 || isPaused) return;
@@ -284,6 +299,8 @@ export default function App() {
       // Replaced .gsap-reveal for all sections OTHER than the filtered grid
       const revealSections = [
         eduSectionRef.current,
+        moreWorksSectionRef.current,
+        resumeSectionRef.current,
         showreelSectionRef.current,
         contactSectionRef.current,
       ].filter(Boolean) as HTMLElement[];
@@ -309,6 +326,8 @@ export default function App() {
           );
         }
       });
+
+      ScrollTrigger.refresh();
     });
 
     return () => {
@@ -354,7 +373,7 @@ export default function App() {
         />
       </div>
 
-      <header className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between gap-8 px-5 sm:px-8 lg:px-12 h-16 bg-[#050508]/95 border-b border-white/10">
+      <header className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between gap-6 px-5 sm:px-8 lg:px-12 h-16 bg-[#050508]/95 border-b border-white/10">
         {/* Zone 1: Single Brand Wordmark / Logo */}
         <a
           href="#top-studio"
@@ -375,10 +394,10 @@ export default function App() {
           <span>Yashwanth Edits</span>
         </a>
 
-        {/* Zone 2: 4 Concise Single-Line Navigation Links */}
+        {/* Zone 2: Concise Single-Line Navigation Links in Section Order */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-300"
+          className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-zinc-300"
         >
           <a
             href="#who-am-i"
@@ -409,6 +428,26 @@ export default function App() {
             className="hover:text-white hover:underline underline-offset-8 decoration-violet-400 transition-colors whitespace-nowrap shrink-0"
           >
             Work Experience
+          </a>
+          <a
+            href="#more-works"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollToSection('more-works');
+            }}
+            className="hover:text-white hover:underline underline-offset-8 decoration-violet-400 transition-colors whitespace-nowrap shrink-0"
+          >
+            More Works
+          </a>
+          <a
+            href="#resume"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollToSection('resume');
+            }}
+            className="hover:text-white hover:underline underline-offset-8 decoration-violet-400 transition-colors whitespace-nowrap shrink-0"
+          >
+            Resume
           </a>
           <a
             href="#showreel"
@@ -461,7 +500,7 @@ export default function App() {
               animRefs={animRefs}
               onSceneReady={handleSceneReady}
             />
-            
+
             {!sceneReady && (
               <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#050508]">
                 <span className="font-mono text-xs tracking-widest text-zinc-400">
@@ -492,7 +531,7 @@ export default function App() {
                 </>
               )}
             </button>
-            
+
             {!hudCollapsed && (
               <div className="flex flex-wrap items-center justify-center gap-4 px-5 py-2.5 rounded-xl bg-[#0d0d16]/95 border border-white/12 shadow-2xl">
                 <span
@@ -533,7 +572,7 @@ export default function App() {
               visibility: 'hidden',
               pointerEvents: 'none',
             }}
-            /* 
+            /*
               COMPACTED & SCROLL-FREE LAYOUT:
               - overflow-y-auto is left in place ONLY as a fallback for ultra-tiny screens so it doesn't break,
                 BUT the invisible scrollbar utility ensures no ugly bars show up.
@@ -573,8 +612,8 @@ export default function App() {
                     </p>
                     <div className="grid grid-cols-3 gap-1.5 sm:gap-2 w-full max-w-2xl">
                       {SOFTWARE_STACK.map((tool) => (
-                        <span 
-                          key={tool.name} 
+                        <span
+                          key={tool.name}
                           className="flex flex-col xl:flex-row items-center justify-center xl:justify-start gap-1 px-1 sm:px-2 py-1 text-[8px] sm:text-[9px] lg:text-[10px] font-medium text-zinc-300 bg-[#0c0c14] border border-white/10 rounded-lg hover:border-violet-500/50 hover:text-white transition-colors cursor-default shadow-sm w-full text-center xl:text-left"
                         >
                           <img src={tool.logo} alt={tool.name} className="w-3.5 h-3.5 sm:w-4 sm:h-4 object-contain shrink-0" />
@@ -668,7 +707,7 @@ export default function App() {
                   className="lg:col-span-5 flex flex-col justify-center w-full"
                 >
                   {/* REDUCED MAX-HEIGHT ON PORTRAIT SO IT DOESN'T BLOW OUT THE SCREEN BOUNDS ON LAPTOPS */}
-                  <div 
+                  <div
                     className="group relative w-full aspect-[4/5] max-w-[200px] sm:max-w-[260px] lg:max-w-[320px] xl:max-w-[380px] mx-auto rounded-2xl overflow-hidden bg-[#0b0b14] border border-white/12 shadow-2xl flex flex-col justify-between p-3 sm:p-4"
                     onMouseEnter={() => setIsPaused(true)}
                     onMouseLeave={() => setIsPaused(false)}
@@ -686,9 +725,9 @@ export default function App() {
                             }`}
                           />
                         ))}
-                        
+
                         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent pointer-events-none" />
-                        
+
                         {portraitImages.length > 1 && (
                           <>
                             <button
@@ -702,7 +741,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={handleNextImage}
-                              className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 p-1.5 sm:p-2 rounded-full bg-black/40 hover:bg-violet-600 text-white opacity-0 group-hover:opacity-100 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-violet-400 cursor-pointer"
+                              className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 p-1.5 sm:p-2 rounded-full bg-black/40 hover:bg-violet-600 text-white opacity-0 group-hover:opacity-100 transition-all duration-300 focus:outline-none focus:ring-2 focus-visible:ring-violet-400 cursor-pointer"
                               aria-label="Next image"
                             >
                               <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -884,7 +923,7 @@ export default function App() {
                   project.thumbnailUrl && project.thumbnailUrl.trim().length > 0
                     ? project.thumbnailUrl
                     : getProceduralSceneDataUrl(project.fallbackSceneId, 800, 450);
-                
+
                 const isVideo = project.category === 'Video Editing';
 
                 return (
@@ -915,7 +954,7 @@ export default function App() {
                           }`}
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
-                        
+
                         <div className="absolute bottom-3 right-3 w-10 h-10 rounded-full bg-black/75 border border-white/15 flex items-center justify-center text-white group-hover:bg-violet-600 group-hover:border-violet-400 transition-colors">
                           {isVideo ? (
                             <Play className="w-4 h-4 ml-0.5" />
@@ -926,7 +965,7 @@ export default function App() {
                           )}
                         </div>
                       </div>
-                      
+
                       <div className="p-6 space-y-2.5">
                         <div className="flex items-center gap-2 text-xs font-mono text-violet-300">
                           <span>SLOT {project.slotNumber}</span>
@@ -935,7 +974,7 @@ export default function App() {
                           <span aria-hidden="true"> </span>
                           <span className="text-zinc-400">{project.aspectRatio}</span>
                         </div>
-                        
+
                         <h3 className="font-display text-xl font-bold text-white group-hover:text-violet-200 transition-colors">
                           {project.title}
                         </h3>
@@ -954,6 +993,128 @@ export default function App() {
                   </article>
                 );
               })}
+            </div>
+          </div>
+        </section>
+
+        {/* MORE WORKS SECTION (Placed right after Work Experience) */}
+        <section
+          id="more-works"
+          ref={moreWorksSectionRef}
+          className="py-20 sm:py-24 px-5 sm:px-8 lg:px-12 border-t border-white/10 scroll-mt-16"
+        >
+          <div className="max-w-7xl mx-auto">
+            <div className="gsap-reveal rounded-2xl bg-[#0b0b14] border border-white/12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8 shadow-xl">
+              <div className="space-y-3 max-w-2xl">
+                <div className="flex items-center gap-2 text-xs font-mono tracking-widest text-violet-400">
+                  <FolderOpen className="w-4 h-4" />
+                  <span>EXTENDED ARCHIVE</span>
+                </div>
+                <h2
+                  className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight"
+                  style={{ textWrap: 'balance' }}
+                >
+                  More Works
+                </h2>
+                <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
+                  Explore additional edits, designs, and creative deliverables organized in my
+                  Google Drive folder.
+                </p>
+              </div>
+
+              <div className="shrink-0 flex flex-wrap items-center gap-3">
+                <a
+                  href={MORE_WORKS_DRIVE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition-colors shadow-lg shadow-violet-950/40 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                >
+                  <FolderOpen className="w-4 h-4" />
+                  <span>Open More Works on Drive</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* RESUME SECTION (Placed right before Showreel, calibrated to 1414 x 2000 across all screen ratios) */}
+        <section
+          id="resume"
+          ref={resumeSectionRef}
+          className="py-24 sm:py-32 px-5 sm:px-8 lg:px-12 border-t border-white/10 bg-[#07070c] scroll-mt-16"
+        >
+          <div className="max-w-7xl mx-auto space-y-10">
+            <div className="gsap-reveal flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+              <div className="space-y-3 max-w-2xl">
+                <div className="flex items-center gap-2 text-xs font-mono tracking-widest text-violet-400">
+                  <span>CURRICULUM VITAE</span>
+                  <span aria-hidden="true"> </span>
+                  <span>1414 × 2000</span>
+                </div>
+                <h2
+                  className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Resume
+                </h2>
+                <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
+                  Scaled with a locked 1414 × 2000 aspect ratio and viewport-aware bounds so the
+                  full resume remains clear and uncropped across mobile, tablet, laptop, and wide
+                  screen ratios.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setResumeZoomOpen(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/8 hover:bg-white/14 border border-white/12 text-xs sm:text-sm font-medium text-white transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                >
+                  <Maximize2 className="w-4 h-4 text-violet-400" />
+                  <span>Full Screen</span>
+                </button>
+                <a
+                  href={RESUME_IMAGE_SRC}
+                  download="Editing Resume.png"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Download Resume</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="gsap-reveal w-full flex justify-center">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setResumeZoomOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setResumeZoomOpen(true);
+                  }
+                }}
+                aria-label="Open full-screen resume preview"
+                className="group relative rounded-2xl bg-[#0b0b14] border border-white/12 hover:border-violet-500/50 p-2 sm:p-3 shadow-2xl transition-colors cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                style={{
+                  aspectRatio: '1414 / 2000',
+                  width: 'min(100%, calc(80vh * 1414 / 2000), 707px)',
+                }}
+              >
+                <img
+                  src={RESUME_IMAGE_SRC}
+                  alt="Yashwanth Chelluboina Resume (1414 x 2000)"
+                  className="w-full h-full object-contain rounded-xl bg-[#050508]"
+                />
+                <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/85 border border-white/15 text-xs font-mono text-zinc-200 shadow-lg">
+                    <Maximize2 className="w-3.5 h-3.5 text-violet-400" />
+                    <span>Click to enlarge</span>
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -1110,7 +1271,7 @@ export default function App() {
         <footer className="py-8 px-5 sm:px-8 lg:px-12 border-t border-white/10 bg-[#050508] text-xs text-zinc-500">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
             <p className="font-display text-zinc-400">
-                {new Date().getFullYear()} Yashwanth Edits - Yashwanth Chelluboina
+              {new Date().getFullYear()} Yashwanth Edits - Yashwanth Chelluboina
             </p>
             <div className="flex items-center gap-6">
               <button
@@ -1137,6 +1298,40 @@ export default function App() {
           </div>
         </footer>
       </main>
+
+      {/* Full-Screen Resume Lightbox Modal (1414 x 2000 ratio fit) */}
+      {resumeZoomOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Full-Screen Resume Preview"
+          onClick={() => setResumeZoomOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-6 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex items-center justify-center"
+            style={{
+              aspectRatio: '1414 / 2000',
+              width: 'min(94vw, calc(92vh * 1414 / 2000))',
+            }}
+          >
+            <img
+              src={RESUME_IMAGE_SRC}
+              alt="Yashwanth Chelluboina Resume Full View"
+              className="w-full h-full object-contain rounded-xl border border-white/20 bg-[#0b0b14] shadow-2xl"
+            />
+            <button
+              type="button"
+              aria-label="Close resume preview"
+              onClick={() => setResumeZoomOpen(false)}
+              className="absolute -top-3 -right-3 w-9 h-9 rounded-full bg-[#12121f] hover:bg-violet-600 text-white border border-white/20 flex items-center justify-center shadow-lg transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <ProjectModal
         project={activeProjectModal}
