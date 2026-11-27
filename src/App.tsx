@@ -78,7 +78,7 @@ export default function App() {
   const hudStageTextRef = useRef<HTMLSpanElement | null>(null);
   const hudPercentTextRef = useRef<HTMLSpanElement | null>(null);
 
-  // Path-following line cursor SVG refs
+  // Tapered path-following line cursor SVG refs
   const trailSvgRef = useRef<SVGSVGElement | null>(null);
   const trailGlowPathRef = useRef<SVGPathElement | null>(null);
   const trailCorePathRef = useRef<SVGPathElement | null>(null);
@@ -132,7 +132,7 @@ export default function App() {
   };
   // --- END SLIDESHOW LOGIC ---
 
-  // --- PATH-FOLLOWING LINE CURSOR EFFECT ---
+  // --- SMOOTHLY TAPERED PATH-FOLLOWING LINE CURSOR EFFECT ---
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
@@ -154,16 +154,63 @@ export default function App() {
       y: -200,
     }));
 
-    const buildSmoothPath = (pts: { x: number; y: number }[]) => {
-      if (pts.length < 2) return '';
-      let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-      for (let i = 1; i < pts.length - 1; i++) {
-        const midX = ((pts[i].x + pts[i + 1].x) * 0.5).toFixed(1);
-        const midY = ((pts[i].y + pts[i + 1].y) * 0.5).toFixed(1);
-        d += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)} ${midX} ${midY}`;
+    const buildTaperedRibbon = (
+      pts: { x: number; y: number }[],
+      maxHalfWidth: number,
+      minHalfWidth: number
+    ) => {
+      const n = pts.length;
+      if (n < 2) return '';
+
+      const leftSide: { x: number; y: number }[] = [];
+      const rightSide: { x: number; y: number }[] = [];
+
+      for (let i = 0; i < n; i++) {
+        const curr = pts[i];
+        const prev = pts[Math.max(0, i - 1)];
+        const next = pts[Math.min(n - 1, i + 1)];
+
+        let tx = next.x - prev.x;
+        let ty = next.y - prev.y;
+        const len = Math.hypot(tx, ty);
+
+        if (len < 0.001) {
+          tx = 1;
+          ty = 0;
+        } else {
+          tx /= len;
+          ty /= len;
+        }
+
+        // Unit normal perpendicular to tangent
+        const nx = -ty;
+        const ny = tx;
+
+        // Smooth ease-out taper from head (t = 0) to tail (t = 1)
+        const t = i / (n - 1);
+        const taper = Math.pow(1 - t, 1.65);
+        const halfW = minHalfWidth + (maxHalfWidth - minHalfWidth) * taper;
+
+        leftSide.push({
+          x: curr.x + nx * halfW,
+          y: curr.y + ny * halfW,
+        });
+        rightSide.push({
+          x: curr.x - nx * halfW,
+          y: curr.y - ny * halfW,
+        });
       }
-      const last = pts[pts.length - 1];
-      d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+
+      const tailCenter = pts[n - 1];
+      let d = `M ${leftSide[0].x.toFixed(1)} ${leftSide[0].y.toFixed(1)}`;
+      for (let i = 1; i < n; i++) {
+        d += ` L ${leftSide[i].x.toFixed(1)} ${leftSide[i].y.toFixed(1)}`;
+      }
+      d += ` L ${tailCenter.x.toFixed(1)} ${tailCenter.y.toFixed(1)}`;
+      for (let i = n - 1; i >= 0; i--) {
+        d += ` L ${rightSide[i].x.toFixed(1)} ${rightSide[i].y.toFixed(1)}`;
+      }
+      d += ' Z';
       return d;
     };
 
@@ -221,16 +268,15 @@ export default function App() {
           curr.y += (prev.y - curr.y) * followFactor;
         }
 
-        const pathData = buildSmoothPath(nodes);
-        glowPathEl.setAttribute('d', pathData);
-        corePathEl.setAttribute('d', pathData);
+        const coreMaxHalfW = isPressed ? 3.2 : 2.1;
+        const glowMaxHalfW = isPressed ? 9.5 : 6.5;
 
-        glowPathEl.setAttribute('stroke-width', isPressed ? '16' : '11');
-        corePathEl.setAttribute('stroke-width', isPressed ? '4' : '2.75');
+        corePathEl.setAttribute('d', buildTaperedRibbon(nodes, coreMaxHalfW, 0.1));
+        glowPathEl.setAttribute('d', buildTaperedRibbon(nodes, glowMaxHalfW, 0.25));
 
         tipCircleEl.setAttribute('cx', mouseX.toFixed(1));
         tipCircleEl.setAttribute('cy', mouseY.toFixed(1));
-        tipCircleEl.setAttribute('r', isPressed ? '6.5' : '4');
+        tipCircleEl.setAttribute('r', isPressed ? '6' : '3.8');
       }
 
       rafId = window.requestAnimationFrame(renderPathLine);
@@ -255,7 +301,7 @@ export default function App() {
       window.removeEventListener('blur', onMouseLeave);
     };
   }, []);
-  // --- END PATH-FOLLOWING LINE CURSOR EFFECT ---
+  // --- END SMOOTHLY TAPERED PATH-FOLLOWING LINE CURSOR EFFECT ---
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -498,7 +544,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-[#f4f4f6] selection:bg-violet-600/40 selection:text-white">
-      {/* Path-Following Line Cursor Overlay */}
+      {/* Tapered Path-Following Line Cursor Overlay */}
       <svg
         ref={trailSvgRef}
         aria-hidden="true"
@@ -507,36 +553,28 @@ export default function App() {
       >
         <defs>
           <linearGradient id="cursorPathGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="rgba(168, 85, 247, 0.15)" />
-            <stop offset="55%" stopColor="rgba(192, 132, 252, 0.78)" />
-            <stop offset="100%" stopColor="rgba(34, 211, 238, 1)" />
+            <stop offset="0%" stopColor="rgba(34, 211, 238, 0.95)" />
+            <stop offset="50%" stopColor="rgba(192, 132, 252, 0.72)" />
+            <stop offset="100%" stopColor="rgba(168, 85, 247, 0.05)" />
           </linearGradient>
         </defs>
         <path
           ref={trailGlowPathRef}
           d=""
-          fill="none"
-          stroke="url(#cursorPathGradient)"
-          strokeWidth="11"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity="0.45"
+          fill="url(#cursorPathGradient)"
+          opacity="0.38"
         />
         <path
           ref={trailCorePathRef}
           d=""
-          fill="none"
-          stroke="url(#cursorPathGradient)"
-          strokeWidth="2.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          fill="url(#cursorPathGradient)"
           opacity="0.95"
         />
         <circle
           ref={trailTipCircleRef}
           cx="-200"
           cy="-200"
-          r="4"
+          r="3.8"
           fill="#67e8f9"
         />
       </svg>
