@@ -76,9 +76,10 @@ export default function App() {
   const hudStageTextRef = useRef<HTMLSpanElement | null>(null);
   const hudPercentTextRef = useRef<HTMLSpanElement | null>(null);
 
-  // Movement-reactive custom cursor DOM refs
+  // Movement-reactive custom cursor & light effect DOM refs
   const cursorDotRef = useRef<HTMLDivElement | null>(null);
   const cursorRingRef = useRef<HTMLDivElement | null>(null);
+  const cursorCoreLightRef = useRef<HTMLDivElement | null>(null);
   const cursorAuraRef = useRef<HTMLDivElement | null>(null);
 
   const eduSectionRef = useRef<HTMLElement | null>(null);
@@ -129,22 +130,23 @@ export default function App() {
   };
   // --- END SLIDESHOW LOGIC ---
 
-  // --- MOVEMENT-REACTIVE CURSOR EFFECT ---
+  // --- MOVEMENT-REACTIVE CURSOR & LIGHT EFFECT ---
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
     const dotEl = cursorDotRef.current;
     const ringEl = cursorRingRef.current;
+    const coreLightEl = cursorCoreLightRef.current;
     const auraEl = cursorAuraRef.current;
-    if (!dotEl || !ringEl || !auraEl) return;
+    if (!dotEl || !ringEl || !coreLightEl || !auraEl) return;
 
-    let targetX = -200;
-    let targetY = -200;
-    let ringX = -200;
-    let ringY = -200;
-    let auraX = -200;
-    let auraY = -200;
+    let targetX = -260;
+    let targetY = -260;
+    let ringX = -260;
+    let ringY = -260;
+    let auraX = -260;
+    let auraY = -260;
     let hasMoved = false;
     let isInteractive = false;
     let isPressed = false;
@@ -153,7 +155,8 @@ export default function App() {
     const setVisible = (visible: boolean) => {
       dotEl.style.opacity = visible ? '1' : '0';
       ringEl.style.opacity = visible ? '1' : '0';
-      auraEl.style.opacity = visible ? '0.85' : '0';
+      coreLightEl.style.opacity = visible ? isPressed ? '1' : '0.92' : '0';
+      auraEl.style.opacity = visible ? isPressed ? '1' : '0.95' : '0';
     };
 
     const detectInteractive = (target: EventTarget | null) => {
@@ -198,6 +201,7 @@ export default function App() {
 
     const onPointerUp = () => {
       isPressed = false;
+      if (hasMoved) setVisible(true);
     };
 
     const onMouseLeave = () => {
@@ -209,27 +213,36 @@ export default function App() {
       if (hasMoved) {
         const dx = targetX - ringX;
         const dy = targetY - ringY;
-        const speed = Math.min(1, Math.hypot(dx, dy) / 120);
+        const speed = Math.min(1, Math.hypot(dx, dy) / 110);
 
         ringX += dx * 0.24;
         ringY += dy * 0.24;
         auraX += (targetX - auraX) * 0.13;
         auraY += (targetY - auraY) * 0.13;
 
-        const dotScale = isPressed ? 0.75 : isInteractive ? 1.4 : 1;
-        const ringScale = isPressed ? 0.8 : isInteractive ? 1.6 : 1 + speed * 0.25;
-        const auraScale = isInteractive ? 1.4 : 1 + speed * 0.35;
+        const dotScale = isPressed ? 0.78 : isInteractive ? 1.45 : 1 + speed * 0.15;
+        const ringScale = isPressed ? 0.84 : isInteractive ? 1.65 : 1 + speed * 0.28;
+        const coreLightScale = isPressed ? 1.55 : isInteractive ? 1.45 : 1 + speed * 0.45;
+        const auraScale = isPressed ? 1.5 : isInteractive ? 1.45 : 1 + speed * 0.42;
 
         dotEl.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${dotScale.toFixed(3)})`;
         ringEl.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${ringScale.toFixed(3)})`;
+        coreLightEl.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${coreLightScale.toFixed(3)})`;
         auraEl.style.transform = `translate3d(${auraX.toFixed(1)}px, ${auraY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${auraScale.toFixed(3)})`;
 
         ringEl.style.borderColor = isInteractive
-          ? 'rgba(34, 211, 238, 0.95)'
-          : 'rgba(196, 181, 253, 0.9)';
+          ? 'rgba(34, 211, 238, 0.98)'
+          : 'rgba(216, 180, 254, 0.95)';
         ringEl.style.backgroundColor = isInteractive
-          ? 'rgba(34, 211, 238, 0.16)'
-          : 'rgba(139, 92, 246, 0.12)';
+          ? 'rgba(34, 211, 238, 0.22)'
+          : 'rgba(139, 92, 246, 0.16)';
+
+        coreLightEl.style.opacity = isPressed
+          ? '1'
+          : String(Math.min(1, 0.82 + speed * 0.18));
+        auraEl.style.opacity = isPressed
+          ? '1'
+          : String(Math.min(1, 0.85 + speed * 0.15));
       }
 
       rafId = window.requestAnimationFrame(renderCursor);
@@ -254,7 +267,7 @@ export default function App() {
       window.removeEventListener('blur', onMouseLeave);
     };
   }, []);
-  // --- END CURSOR EFFECT ---
+  // --- END CURSOR & LIGHT EFFECT ---
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -497,7 +510,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-[#f4f4f6] selection:bg-violet-600/40 selection:text-white">
-      {/* Movement-Reactive Custom Cursor Layers */}
+      {/* Movement-Reactive Custom Cursor & Light Layers */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-[9999]"
@@ -506,29 +519,41 @@ export default function App() {
           ref={cursorAuraRef}
           style={{
             opacity: 0,
-            transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
+            transform: 'translate3d(-260px, -260px, 0) translate(-50%, -50%)',
             background:
-              'radial-gradient(circle, rgba(139, 92, 246, 0.42) 0%, rgba(34, 211, 238, 0.18) 45%, rgba(5, 5, 8, 0) 72%)',
+              'radial-gradient(circle, rgba(168, 85, 247, 0.52) 0%, rgba(34, 211, 238, 0.26) 38%, rgba(109, 40, 217, 0.12) 62%, rgba(5, 5, 8, 0) 78%)',
           }}
-          className="absolute top-0 left-0 h-32 w-32 rounded-full blur-md will-change-transform"
+          className="absolute top-0 left-0 h-56 w-56 rounded-full blur-xl mix-blend-screen will-change-transform"
+        />
+        <div
+          ref={cursorCoreLightRef}
+          style={{
+            opacity: 0,
+            transform: 'translate3d(-260px, -260px, 0) translate(-50%, -50%)',
+            background:
+              'radial-gradient(circle, rgba(224, 242, 254, 0.85) 0%, rgba(34, 211, 238, 0.55) 28%, rgba(168, 85, 247, 0.28) 58%, rgba(5, 5, 8, 0) 80%)',
+            boxShadow:
+              '0 0 42px rgba(168, 85, 247, 0.65), 0 0 75px rgba(34, 211, 238, 0.45)',
+          }}
+          className="absolute top-0 left-0 h-20 w-20 rounded-full blur-md mix-blend-screen will-change-transform"
         />
         <div
           ref={cursorRingRef}
           style={{
             opacity: 0,
-            transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
-            borderColor: 'rgba(196, 181, 253, 0.9)',
-            backgroundColor: 'rgba(139, 92, 246, 0.12)',
+            transform: 'translate3d(-260px, -260px, 0) translate(-50%, -50%)',
+            borderColor: 'rgba(216, 180, 254, 0.95)',
+            backgroundColor: 'rgba(139, 92, 246, 0.16)',
           }}
-          className="absolute top-0 left-0 h-9 w-9 rounded-full border-2 shadow-[0_0_18px_rgba(139,92,246,0.45)] will-change-transform"
+          className="absolute top-0 left-0 h-10 w-10 rounded-full border-2 shadow-[0_0_24px_rgba(168,85,247,0.75),0_0_40px_rgba(34,211,238,0.45)] will-change-transform"
         />
         <div
           ref={cursorDotRef}
           style={{
             opacity: 0,
-            transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
+            transform: 'translate3d(-260px, -260px, 0) translate(-50%, -50%)',
           }}
-          className="absolute top-0 left-0 h-2.5 w-2.5 rounded-full bg-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.95)] will-change-transform"
+          className="absolute top-0 left-0 h-3 w-3 rounded-full bg-cyan-200 shadow-[0_0_16px_rgba(224,242,254,1),0_0_28px_rgba(34,211,238,0.95)] will-change-transform"
         />
       </div>
 
