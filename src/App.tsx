@@ -650,7 +650,7 @@ export default function App() {
               e.preventDefault();
               scrollToSection('more-works');
             }}
-            className="px-2.5 py-1 rounded-md bg-violet-600/20 text-violet-200 border border-violet-400/40 hover:bg-violet-600/35 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="hover:text-white hover:underline underline-offset-8 decoration-violet-400 transition-colors whitespace-nowrap shrink-0"
           >
             More Works
           </a>
