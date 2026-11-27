@@ -55,6 +55,8 @@ const SOFTWARE_STACK = [
   { name: 'CapCut', logo: '/images/Editing Logos/capcut.png' },
 ];
 
+const PARTICLE_COUNT = 18;
+
 export default function App() {
   // High-frequency animation refs (mutated without causing React re-renders on scroll)
   const animRefs = useRef<IntroAnimationRefs>({
@@ -76,12 +78,9 @@ export default function App() {
   const hudStageTextRef = useRef<HTMLSpanElement | null>(null);
   const hudPercentTextRef = useRef<HTMLSpanElement | null>(null);
 
-  // Kinetic Dual-Arc Reticle + Luminous Light Trail + Click Pulse DOM refs
-  const cursorCoreRef = useRef<HTMLDivElement | null>(null);
-  const cursorReticleRef = useRef<HTMLDivElement | null>(null);
-  const cursorBeamRef = useRef<HTMLDivElement | null>(null);
-  const cursorFloodRef = useRef<HTMLDivElement | null>(null);
-  const cursorPulseRef = useRef<HTMLDivElement | null>(null);
+  // Particle-following cursor DOM refs
+  const cursorPointerRef = useRef<HTMLDivElement | null>(null);
+  const particleRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const eduSectionRef = useRef<HTMLElement | null>(null);
   const eduProgressLineRef = useRef<HTMLDivElement | null>(null);
@@ -131,196 +130,139 @@ export default function App() {
   };
   // --- END SLIDESHOW LOGIC ---
 
-  // --- KINETIC DUAL-ARC RETICLE, LUMINOUS LIGHT & CLICK PULSE EFFECT ---
+  // --- PARTICLES FOLLOWING CURSOR EFFECT ---
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
-    const coreEl = cursorCoreRef.current;
-    const reticleEl = cursorReticleRef.current;
-    const beamEl = cursorBeamRef.current;
-    const floodEl = cursorFloodRef.current;
-    const pulseEl = cursorPulseRef.current;
-    if (!coreEl || !reticleEl || !beamEl || !floodEl || !pulseEl) return;
+    const pointerEl = cursorPointerRef.current;
+    const particles = particleRefs.current.filter(Boolean) as HTMLDivElement[];
+    if (!pointerEl || particles.length === 0) return;
 
-    let targetX = -280;
-    let targetY = -280;
-    let prevX = -280;
-    let prevY = -280;
-    let reticleX = -280;
-    let reticleY = -280;
-    let beamX = -280;
-    let beamY = -280;
-    let pulseX = -280;
-    let pulseY = -280;
-    let pulseProgress = 0;
-    let pulseActive = false;
-    let travelAngle = 0;
-    let spinDeg = 0;
+    let mouseX = -200;
+    let mouseY = -200;
     let hasMoved = false;
-    let isInteractive = false;
-    let isPressed = false;
     let rafId = 0;
 
-    const setVisible = (visible: boolean) => {
-      coreEl.style.opacity = visible ? '1' : '0';
-      reticleEl.style.opacity = visible ? '1' : '0';
-      beamEl.style.opacity = visible ? (isPressed ? '1' : '0.9') : '0';
-      floodEl.style.opacity = visible ? (isPressed ? '1' : '0.92') : '0';
-      if (!visible) {
-        pulseActive = false;
-        pulseProgress = 0;
-        pulseEl.style.opacity = '0';
+    const states = particles.map((_, i) => {
+      const angle = (i / particles.length) * Math.PI * 2;
+      const orbitRadius = 10 + (i % 4) * 9;
+      return {
+        x: -200,
+        y: -200,
+        vx: 0,
+        vy: 0,
+        angle,
+        orbitRadius,
+        baseSize: i % 3 === 0 ? 7 : i % 2 === 0 ? 5 : 4,
+        stiffness: 0.045 + (i % 5) * 0.012,
+        damping: 0.8 + (i % 3) * 0.03,
+        phase: i * 0.65,
+      };
+    });
+
+    const setParticlesVisible = (visible: boolean) => {
+      pointerEl.style.opacity = visible ? '1' : '0';
+      for (const el of particles) {
+        el.style.opacity = visible ? '1' : '0';
       }
     };
 
-    const detectInteractive = (target: EventTarget | null) => {
-      isInteractive =
-        target instanceof Element &&
-        Boolean(
-          target.closest(
-            'a, button, [role="button"], [role="tab"], input, textarea, select, label, .project-card'
-          )
-        );
-    };
-
-    const handleMove = (clientX: number, clientY: number, target: EventTarget | null) => {
-      if (hasMoved) {
-        const moveDx = clientX - prevX;
-        const moveDy = clientY - prevY;
-        if (Math.hypot(moveDx, moveDy) > 0.5) {
-          travelAngle = (Math.atan2(moveDy, moveDx) * 180) / Math.PI;
-        }
-      }
-      prevX = clientX;
-      prevY = clientY;
-      targetX = clientX;
-      targetY = clientY;
-      detectInteractive(target);
-
+    const handleMove = (clientX: number, clientY: number) => {
+      mouseX = clientX;
+      mouseY = clientY;
       if (!hasMoved) {
         hasMoved = true;
-        reticleX = targetX;
-        reticleY = targetY;
-        beamX = targetX;
-        beamY = targetY;
+        for (const p of states) {
+          p.x = mouseX + Math.cos(p.angle) * p.orbitRadius;
+          p.y = mouseY + Math.sin(p.angle) * p.orbitRadius;
+        }
       }
-      setVisible(true);
+      setParticlesVisible(true);
     };
 
-    const triggerClickPulse = (clientX: number, clientY: number) => {
-      pulseX = clientX;
-      pulseY = clientY;
-      pulseProgress = 0.01;
-      pulseActive = true;
-      pulseEl.style.opacity = '1';
-      pulseEl.style.transform = `translate3d(${pulseX.toFixed(1)}px, ${pulseY.toFixed(1)}px, 0) translate(-50%, -50%) scale(0.35)`;
+    const triggerBurst = (clientX: number, clientY: number) => {
+      mouseX = clientX;
+      mouseY = clientY;
+      hasMoved = true;
+      for (let i = 0; i < states.length; i++) {
+        const p = states[i];
+        const burstAngle = (i / states.length) * Math.PI * 2;
+        const burstSpeed = 6 + (i % 4) * 2.5;
+        p.vx += Math.cos(burstAngle) * burstSpeed;
+        p.vy += Math.sin(burstAngle) * burstSpeed;
+      }
+      setParticlesVisible(true);
     };
 
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      handleMove(e.clientX, e.clientY, e.target);
+      handleMove(e.clientX, e.clientY);
     };
 
     const onMouseMove = (e: MouseEvent) => {
-      handleMove(e.clientX, e.clientY, e.target);
+      handleMove(e.clientX, e.clientY);
     };
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      isPressed = true;
-      handleMove(e.clientX, e.clientY, e.target);
-      triggerClickPulse(e.clientX, e.clientY);
-    };
-
-    const onPointerUp = () => {
-      isPressed = false;
-      if (hasMoved) setVisible(true);
+      triggerBurst(e.clientX, e.clientY);
     };
 
     const onMouseLeave = () => {
-      isPressed = false;
-      setVisible(false);
+      setParticlesVisible(false);
     };
 
-    const renderCursor = () => {
+    let tick = 0;
+    const stepParticles = () => {
+      tick += 0.035;
       if (hasMoved) {
-        const dx = targetX - reticleX;
-        const dy = targetY - reticleY;
-        const dist = Math.hypot(dx, dy);
-        const speed = Math.min(1, dist / 95);
+        pointerEl.style.transform = `translate3d(${mouseX.toFixed(1)}px, ${mouseY.toFixed(1)}px, 0) translate(-50%, -50%)`;
 
-        reticleX += dx * 0.23;
-        reticleY += dy * 0.23;
-        beamX += (targetX - beamX) * 0.12;
-        beamY += (targetY - beamY) * 0.12;
+        for (let i = 0; i < states.length; i++) {
+          const p = states[i];
+          const el = particles[i];
+          if (!el) continue;
 
-        spinDeg = (spinDeg + (isInteractive ? 3.2 : 1.1 + speed * 4.5)) % 360;
+          const swirl = tick + p.phase;
+          const goalX = mouseX + Math.cos(swirl) * p.orbitRadius;
+          const goalY = mouseY + Math.sin(swirl * 1.15) * p.orbitRadius;
 
-        const coreScale = isPressed ? 0.72 : isInteractive ? 1.35 : 1 + speed * 0.2;
-        const reticleScale = isPressed ? 0.78 : isInteractive ? 1.48 : 1 + speed * 0.24;
-        const beamLength = isPressed ? 1.65 : 0.85 + speed * 1.15;
-        const floodScale = isPressed ? 1.55 : isInteractive ? 1.42 : 1 + speed * 0.45;
+          p.vx = (p.vx + (goalX - p.x) * p.stiffness) * p.damping;
+          p.vy = (p.vy + (goalY - p.y) * p.stiffness) * p.damping;
+          p.x += p.vx;
+          p.y += p.vy;
 
-        coreEl.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${(spinDeg * -1.4).toFixed(1)}deg) scale(${coreScale.toFixed(3)})`;
-        reticleEl.style.transform = `translate3d(${reticleX.toFixed(1)}px, ${reticleY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${spinDeg.toFixed(1)}deg) scale(${reticleScale.toFixed(3)})`;
-        beamEl.style.transform = `translate3d(${beamX.toFixed(1)}px, ${beamY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${travelAngle.toFixed(1)}deg) scaleX(${beamLength.toFixed(3)}) scaleY(${(isPressed ? 1.45 : 1 + speed * 0.35).toFixed(3)})`;
-        floodEl.style.transform = `translate3d(${reticleX.toFixed(1)}px, ${reticleY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${floodScale.toFixed(3)})`;
+          const speed = Math.hypot(p.vx, p.vy);
+          const scale = Math.max(0.55, Math.min(1.65, 0.85 + speed * 0.08 + Math.sin(tick * 2 + p.phase) * 0.15));
+          const alpha = Math.max(0.28, Math.min(0.95, 0.45 + speed * 0.05));
 
-        reticleEl.style.borderTopColor = isInteractive
-          ? 'rgba(34, 211, 238, 0.98)'
-          : 'rgba(192, 132, 252, 0.95)';
-        reticleEl.style.borderBottomColor = isInteractive
-          ? 'rgba(192, 132, 252, 0.95)'
-          : 'rgba(34, 211, 238, 0.92)';
-
-        beamEl.style.opacity = isPressed
-          ? '1'
-          : String(Math.min(1, 0.45 + speed * 0.55));
-        floodEl.style.opacity = isPressed
-          ? '1'
-          : String(Math.min(1, 0.82 + speed * 0.18));
-      }
-
-      if (pulseActive) {
-        pulseProgress = Math.min(1, pulseProgress + 0.042);
-        const eased = 1 - Math.pow(1 - pulseProgress, 3);
-        const pulseScale = 0.35 + eased * 2.55;
-        const pulseOpacity = Math.max(0, (1 - pulseProgress) * 0.95);
-
-        pulseEl.style.transform = `translate3d(${pulseX.toFixed(1)}px, ${pulseY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${pulseScale.toFixed(3)})`;
-        pulseEl.style.opacity = pulseOpacity.toFixed(3);
-
-        if (pulseProgress >= 1) {
-          pulseActive = false;
-          pulseProgress = 0;
-          pulseEl.style.opacity = '0';
+          el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+          el.style.opacity = alpha.toFixed(2);
         }
       }
 
-      rafId = window.requestAnimationFrame(renderCursor);
+      rafId = window.requestAnimationFrame(stepParticles);
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('mousemove', onMouseMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    window.addEventListener('pointerup', onPointerUp, { passive: true });
     document.addEventListener('mouseleave', onMouseLeave);
     window.addEventListener('blur', onMouseLeave);
 
-    rafId = window.requestAnimationFrame(renderCursor);
+    rafId = window.requestAnimationFrame(stepParticles);
 
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointerup', onPointerUp);
       document.removeEventListener('mouseleave', onMouseLeave);
       window.removeEventListener('blur', onMouseLeave);
     };
   }, []);
-  // --- END KINETIC DUAL-ARC RETICLE, LUMINOUS LIGHT & CLICK PULSE EFFECT ---
+  // --- END PARTICLES EFFECT ---
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -563,61 +505,39 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-[#f4f4f6] selection:bg-violet-600/40 selection:text-white">
-      {/* Kinetic Dual-Arc Reticle, Luminous Light Trail & Click Pulse Ring */}
+      {/* Particles Following Cursor */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-[9999]"
       >
+        {Array.from({ length: PARTICLE_COUNT }).map((_, idx) => {
+          const isCyan = idx % 2 === 0;
+          const sizeClass = idx % 3 === 0 ? 'h-2.5 w-2.5' : idx % 2 === 0 ? 'h-2 w-2' : 'h-1.5 w-1.5';
+          return (
+            <div
+              key={idx}
+              ref={(el) => {
+                particleRefs.current[idx] = el;
+              }}
+              style={{
+                opacity: 0,
+                transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
+                backgroundColor: isCyan ? 'rgba(103, 232, 249, 0.92)' : 'rgba(192, 132, 252, 0.92)',
+                boxShadow: isCyan
+                  ? '0 0 12px rgba(34, 211, 238, 0.85)'
+                  : '0 0 12px rgba(168, 85, 247, 0.85)',
+              }}
+              className={`absolute top-0 left-0 ${sizeClass} rounded-full will-change-transform`}
+            />
+          );
+        })}
         <div
-          ref={cursorPulseRef}
+          ref={cursorPointerRef}
           style={{
             opacity: 0,
-            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%) scale(0.35)',
-            boxShadow:
-              '0 0 28px rgba(34, 211, 238, 0.8), inset 0 0 18px rgba(192, 132, 252, 0.75)',
+            transform: 'translate3d(-200px, -200px, 0) translate(-50%, -50%)',
           }}
-          className="absolute top-0 left-0 h-14 w-14 rounded-full border-2 border-cyan-300/95 bg-violet-500/10 will-change-transform"
-        />
-        <div
-          ref={cursorFloodRef}
-          style={{
-            opacity: 0,
-            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%)',
-            background:
-              'radial-gradient(circle, rgba(168, 85, 247, 0.52) 0%, rgba(34, 211, 238, 0.25) 40%, rgba(109, 40, 217, 0.1) 66%, rgba(5, 5, 8, 0) 80%)',
-          }}
-          className="absolute top-0 left-0 h-52 w-52 rounded-full blur-xl mix-blend-screen will-change-transform"
-        />
-        <div
-          ref={cursorBeamRef}
-          style={{
-            opacity: 0,
-            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%)',
-            background:
-              'linear-gradient(90deg, rgba(168, 85, 247, 0) 0%, rgba(192, 132, 252, 0.45) 45%, rgba(34, 211, 238, 0.9) 85%, rgba(224, 242, 254, 1) 100%)',
-            boxShadow: '0 0 28px rgba(34, 211, 238, 0.65)',
-          }}
-          className="absolute top-0 left-0 h-2.5 w-36 rounded-full blur-[3px] mix-blend-screen will-change-transform"
-        />
-        <div
-          ref={cursorReticleRef}
-          style={{
-            opacity: 0,
-            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%)',
-            borderTopColor: 'rgba(192, 132, 252, 0.95)',
-            borderBottomColor: 'rgba(34, 211, 238, 0.92)',
-            borderLeftColor: 'rgba(192, 132, 252, 0.2)',
-            borderRightColor: 'rgba(34, 211, 238, 0.2)',
-          }}
-          className="absolute top-0 left-0 h-11 w-11 rounded-full border-2 shadow-[0_0_24px_rgba(168,85,247,0.75)] will-change-transform"
-        />
-        <div
-          ref={cursorCoreRef}
-          style={{
-            opacity: 0,
-            transform: 'translate3d(-280px, -280px, 0) translate(-50%, -50%)',
-          }}
-          className="absolute top-0 left-0 h-3.5 w-3.5 rotate-45 rounded-[3px] border border-white/80 bg-cyan-300 shadow-[0_0_16px_rgba(34,211,238,1),0_0_32px_rgba(168,85,247,0.9)] will-change-transform"
+          className="absolute top-0 left-0 h-2.5 w-2.5 rounded-full bg-white shadow-[0_0_12px_rgba(34,211,238,0.95),0_0_22px_rgba(168,85,247,0.8)] will-change-transform"
         />
       </div>
 
