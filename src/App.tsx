@@ -19,6 +19,7 @@ import {
   Maximize2,
   Phone,
   Play,
+  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -649,7 +650,7 @@ export default function App() {
               e.preventDefault();
               scrollToSection('more-works');
             }}
-            className="hover:text-white hover:underline underline-offset-8 decoration-violet-400 transition-colors whitespace-nowrap shrink-0"
+            className="px-2.5 py-1 rounded-md bg-violet-600/20 text-violet-200 border border-violet-400/40 hover:bg-violet-600/35 hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             More Works
           </a>
@@ -1201,40 +1202,61 @@ export default function App() {
           </div>
         </section>
 
-        {/* MORE WORKS SECTION (Placed right after Work Experience) */}
+        {/* HIGHLIGHTED MORE WORKS SECTION (Placed right after Work Experience) */}
         <section
           id="more-works"
           ref={moreWorksSectionRef}
-          className="py-20 sm:py-24 px-5 sm:px-8 lg:px-12 border-t border-white/10 scroll-mt-16"
+          className="py-20 sm:py-28 px-5 sm:px-8 lg:px-12 border-t border-violet-500/25 bg-[#06060d] scroll-mt-16"
         >
           <div className="max-w-7xl mx-auto">
-            <div className="gsap-reveal rounded-2xl bg-[#0b0b14] border border-white/12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8 shadow-xl">
-              <div className="space-y-3 max-w-2xl">
-                <div className="flex items-center gap-2 text-xs font-mono tracking-widest text-violet-400">
-                  <FolderOpen className="w-4 h-4" />
-                  <span>EXTENDED ARCHIVE</span>
+            <div className="gsap-reveal relative overflow-hidden rounded-3xl bg-gradient-to-br from-violet-950/55 via-[#0d0d1c] to-cyan-950/30 border border-violet-400/50 p-7 sm:p-11 flex flex-col lg:flex-row lg:items-center justify-between gap-8 shadow-[0_0_50px_rgba(139,92,246,0.22)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-violet-500/20 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-24 left-1/4 h-56 w-56 rounded-full bg-cyan-400/15 blur-3xl"
+              />
+
+              <div className="relative z-10 space-y-3.5 max-w-2xl">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/20 border border-violet-400/40 text-xs font-mono tracking-wider text-violet-200">
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>FULL ARCHIVE • MANY MORE WORKS</span>
                 </div>
                 <h2
-                  className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight"
+                  className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-tight"
                   style={{ textWrap: 'balance' }}
                 >
                   More Works
                 </h2>
-                <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
-                  Explore additional edits, designs, and creative deliverables organized in my
-                  Google Drive folder.
+                <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
+                  A large collection of extra edits, posters, thumbnails, invitations, and visual
+                  experiments lives in my Google Drive archive—open the folder to browse everything
+                  beyond the 9 featured slots.
                 </p>
+                <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px] font-mono text-cyan-200/90">
+                  <span className="px-2.5 py-1 rounded-md bg-white/5 border border-white/10">
+                    Extra Edits
+                  </span>
+                  <span className="px-2.5 py-1 rounded-md bg-white/5 border border-white/10">
+                    Graphic Designs
+                  </span>
+                  <span className="px-2.5 py-1 rounded-md bg-white/5 border border-white/10">
+                    Photo Retouching
+                  </span>
+                </div>
               </div>
 
-              <div className="shrink-0 flex flex-wrap items-center gap-3">
+              <div className="relative z-10 shrink-0 flex flex-wrap items-center gap-3">
                 <a
                   href={MORE_WORKS_DRIVE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition-colors shadow-lg shadow-violet-950/40 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                  className="inline-flex items-center gap-2.5 px-7 py-4 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 hover:from-violet-500 hover:to-cyan-400 text-sm sm:text-base font-bold text-white transition-all shadow-[0_0_28px_rgba(139,92,246,0.55)] hover:shadow-[0_0_36px_rgba(34,211,238,0.65)] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
                 >
                   <FolderOpen className="w-4 h-4" />
-                  <span>Open More Works on Drive</span>
+                  <span>Explore All Works on Drive</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
               </div>
